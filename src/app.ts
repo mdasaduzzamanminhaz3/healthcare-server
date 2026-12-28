@@ -15,6 +15,10 @@ import patientRoutes from "./modules/patients/patient.routes.js";
 import appointmentRoutes from "./modules/appointments/appointment.routes.js";
 import queueRoutes from "./modules/queue/queue.routes.js";
 import notificationRoutes from "./modules/notifications/notification.routes.js";
+import labRoutes from "./modules/lab/lab.routes.js";
+
+
+
 const app = express();
 
 app.use(
@@ -41,6 +45,7 @@ app.use("/api/patients", patientRoutes);
 app.use("/api/appointments", appointmentRoutes);
 app.use("/api/queue", queueRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/lab", labRoutes);
 setupSwagger(app);
 app.use(notFoundHandler);
 app.use(errorHandler);

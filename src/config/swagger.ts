@@ -59,8 +59,9 @@ const swaggerDocument = {
     { name: "Patients", description: "Unified patient profile across branches" },
     { name: "Appointments", description: "Booking with double-booking prevention" },
     { name: "Queue", description: "Live queue (Socket.io room doctor:{doctorId}:{date}, event queue:updated)" },
-{ name: "Notifications", description: "My notifications" },
-  ],
+    { name: "Notifications", description: "My notifications" },
+    { name: "Lab", description: "Diagnostic lab orders and report approval workflow" },
+],
   paths: {
     "/health": {
       get: op("Health", "Check server health"),
@@ -316,6 +317,68 @@ const swaggerDocument = {
 },
 "/api/notifications/{id}/read": {
   patch: op("Notifications", "Mark a notification as read", {
+    security: true,
+    parameters: [idParam],
+  }),
+    },
+    "/api/lab/orders": {
+  post: op("Lab", "Create a lab test order (reception/doctor/lab tech/admin)", {
+    security: true,
+    requestBody: {
+      type: "object",
+      required: ["patientId", "branchId", "testName", "price"],
+      properties: {
+        patientId: { type: "string", format: "uuid" },
+        doctorId: { type: "string", format: "uuid" },
+        branchId: { type: "string", format: "uuid" },
+        testName: { type: "string", example: "Complete Blood Count (CBC)" },
+        price: { type: "number", example: 600 },
+      },
+    },
+    responses: { "201": { description: "Lab order created with tracking ID" } },
+  }),
+  get: op("Lab", "List lab orders (patients see own; filter by status/branchId)", {
+    security: true,
+    parameters: [
+      { name: "status", in: "query", schema: { type: "string", example: "ORDERED" } },
+      { name: "branchId", in: "query", schema: { type: "string", format: "uuid" } },
+    ],
+  }),
+},
+"/api/lab/orders/{id}/status": {
+  patch: op("Lab", "Move lab order forward (ORDERED -> SAMPLE_COLLECTED -> IN_LAB_PROCESSING, APPROVED -> DELIVERED). Skipped/backward transitions return 400.", {
+    security: true,
+    parameters: [idParam],
+    requestBody: {
+      type: "object",
+      required: ["status"],
+      properties: {
+        status: { type: "string", enum: ["ORDERED", "SAMPLE_COLLECTED", "IN_LAB_PROCESSING", "PENDING_APPROVAL", "APPROVED", "DELIVERED"], example: "SAMPLE_COLLECTED" },
+      },
+    },
+  }),
+},
+"/api/lab/orders/{id}/report": {
+  post: op("Lab", "Lab tech submits report result (new version, moves order to PENDING_APPROVAL). Correcting an approved report requires revisionReason.", {
+    security: true,
+    parameters: [idParam],
+    requestBody: {
+      type: "object",
+      required: ["resultData"],
+      properties: {
+        resultData: { type: "object", example: { hemoglobin: "13.5 g/dL", wbc: "7000 /cumm", platelet: "250000 /cumm" } },
+        summaryNotes: { type: "string", example: "Within normal range" },
+        revisionReason: { type: "string", example: "Corrected platelet count after re-check" },
+      },
+    },
+  }),
+  get: op("Lab", "Get lab report with all versions (patients only after approval, otherwise 403)", {
+    security: true,
+    parameters: [idParam],
+  }),
+},
+"/api/lab/orders/{id}/approve": {
+  post: op("Lab", "Approve report (PATHOLOGIST or DOCTOR only; patient/lab tech get 403). Notifies the patient.", {
     security: true,
     parameters: [idParam],
   }),
