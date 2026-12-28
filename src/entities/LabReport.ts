@@ -1,4 +1,13 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from "typeorm";
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  ManyToOne,
+  JoinColumn,
+} from "typeorm";
+import { LabOrder } from "./LabOrder.js";
+import { AuthUser } from "./AuthUser.js";
 
 @Entity("lab_reports")
 export class LabReport {
@@ -28,4 +37,12 @@ export class LabReport {
 
   @CreateDateColumn({ name: "created_at" })
   createdAt!: Date;
+
+  @ManyToOne(() => LabOrder)
+  @JoinColumn({ name: "lab_order_id" })
+  labOrder!: LabOrder;
+
+  @ManyToOne(() => AuthUser, { nullable: true })
+  @JoinColumn({ name: "approved_by" })
+  approver!: AuthUser | null;
 }

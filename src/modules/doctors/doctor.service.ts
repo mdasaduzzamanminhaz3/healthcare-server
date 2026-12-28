@@ -2,7 +2,6 @@ import { AppDataSource } from "../../config/data-source.js";
 import { Doctor } from "../../entities/Doctor.js";
 import { DoctorSchedule } from "../../entities/DoctorSchedule.js";
 import { Appointment } from "../../entities/Appointment.js";
-import { Patient } from "../../entities/Patient.js";
 import { Notification } from "../../entities/Notification.js";
 import {
   AppointmentStatus,
@@ -34,17 +33,23 @@ function minutesToTime(minutes: number): string {
 }
 
 export async function listDoctors() {
-  return AppDataSource.query(
-    `SELECT d."id", d."user_id" AS "userId", u."name" AS "fullName",
-            u."email", d."specialization",
-            d."consultation_fee" AS "consultationFee",
-            d."primary_branch_id" AS "primaryBranchId",
-            b."name" AS "branchName", b."code" AS "branchCode"
-     FROM "doctors" d
-     LEFT JOIN "user" u ON u."id" = d."user_id"
-     LEFT JOIN "branches" b ON b."id" = d."primary_branch_id"
-     ORDER BY u."name" ASC`
-  );
+  // Relations do the joins (like Django select_related), no raw SQL.
+  const doctors = await AppDataSource.getRepository(Doctor).find({
+    relations: { user: true, primaryBranch: true },
+    order: { user: { name: "ASC" } },
+  });
+
+  return doctors.map((doctor) => ({
+    id: doctor.id,
+    userId: doctor.userId,
+    fullName: doctor.user?.name ?? null,
+    email: doctor.user?.email ?? null,
+    specialization: doctor.specialization,
+    consultationFee: doctor.consultationFee,
+    primaryBranchId: doctor.primaryBranchId,
+    branchName: doctor.primaryBranch?.name ?? null,
+    branchCode: doctor.primaryBranch?.code ?? null,
+  }));
 }
 
 export async function getDoctorSlots(doctorId: string, date: string) {
@@ -159,6 +164,7 @@ export async function updateDoctorSchedule(
         branchId,
         status: AppointmentStatus.CONFIRMED,
       },
+      relations: { patient: true },
     });
     const affected = appointments.filter(
       (a) =>
@@ -167,12 +173,9 @@ export async function updateDoctorSchedule(
           input.dayOfWeek
     );
 
-    const patientRepo = AppDataSource.getRepository(Patient);
     const notificationRepo = AppDataSource.getRepository(Notification);
     for (const appointment of affected) {
-      const patient = await patientRepo.findOne({
-        where: { id: appointment.patientId },
-      });
+      const patient = appointment.patient;
       if (patient?.userId) {
         await notificationRepo.save(
           notificationRepo.create({

@@ -15,7 +15,7 @@ import { QueueEntry } from "../entities/QueueEntry.js";
 import { Transaction } from "../entities/Transaction.js";
 import { User } from "../entities/User.js";
 import { InitSchema1798483955952 } from "../migrations/1798483955952-InitSchema.js";
-
+import { AuthUser } from "../entities/AuthUser.js";
 dotenv.config();
 
 export const AppDataSource = new DataSource({
@@ -27,6 +27,7 @@ export const AppDataSource = new DataSource({
   // production build in dist/ can load entities too.
   entities: [
     Appointment,
+    AuthUser,
     AuditLog,
     Branch,
     Doctor,

@@ -1,4 +1,12 @@
-import { Entity, PrimaryGeneratedColumn, Column } from "typeorm";
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
+} from "typeorm";
+import { AuthUser } from "./AuthUser.js";
+import { Branch } from "./Branch.js";
 
 @Entity("doctors")
 export class Doctor {
@@ -16,4 +24,12 @@ export class Doctor {
 
   @Column({ name: "primary_branch_id", type: "uuid" })
   primaryBranchId!: string;
+
+  @ManyToOne(() => AuthUser)
+  @JoinColumn({ name: "user_id" })
+  user!: AuthUser;
+
+  @ManyToOne(() => Branch)
+  @JoinColumn({ name: "primary_branch_id" })
+  primaryBranch!: Branch;
 }

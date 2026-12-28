@@ -3,7 +3,6 @@ import { emitQueueUpdated } from "../../config/socket.js";
 import { Appointment } from "../../entities/Appointment.js";
 import { Doctor } from "../../entities/Doctor.js";
 import { Notification } from "../../entities/Notification.js";
-import { Patient } from "../../entities/Patient.js";
 import { QueueEntry } from "../../entities/QueueEntry.js";
 import {
   AppointmentStatus,
@@ -15,26 +14,25 @@ import { AppError } from "../../utils/AppError.js";
 import { writeAuditLog } from "../audit/audit.service.js";
 
 export async function getQueue(doctorId: string, date: string) {
-  const entries = await AppDataSource.createQueryBuilder()
-    .select([
-      `q."id" AS "id"`,
-      `q."appointment_id" AS "appointmentId"`,
-      `q."serial_number" AS "serialNumber"`,
-      `q."status" AS "status"`,
-      `q."called_at" AS "calledAt"`,
-      `q."completed_at" AS "completedAt"`,
-      `a."slot_time" AS "slotTime"`,
-      `a."status" AS "appointmentStatus"`,
-      `p."full_name" AS "patientName"`,
-      `p."health_id" AS "healthId"`,
-    ])
-    .from("queue_entries", "q")
-    .leftJoin("appointments", "a", `a."id" = q."appointment_id"`)
-    .leftJoin("patients", "p", `p."id" = a."patient_id"`)
-    .where(`q."doctor_id" = :doctorId`, { doctorId })
-    .andWhere(`q."queue_date" = :date`, { date })
-    .orderBy(`q."serial_number"`, "ASC")
-    .getRawMany();
+  // Relations do the joins (like Django select_related), no raw SQL.
+  const queueEntries = await AppDataSource.getRepository(QueueEntry).find({
+    where: { doctorId, queueDate: date },
+    relations: { appointment: { patient: true } },
+    order: { serialNumber: "ASC" },
+  });
+
+  const entries = queueEntries.map((entry) => ({
+    id: entry.id,
+    appointmentId: entry.appointmentId,
+    serialNumber: entry.serialNumber,
+    status: entry.status,
+    calledAt: entry.calledAt,
+    completedAt: entry.completedAt,
+    slotTime: entry.appointment?.slotTime ?? null,
+    appointmentStatus: entry.appointment?.status ?? null,
+    patientName: entry.appointment?.patient?.fullName ?? null,
+    healthId: entry.appointment?.patient?.healthId ?? null,
+  }));
 
   const current = entries.find(
     (e) =>
@@ -163,9 +161,9 @@ export async function callNextPatient(
     const entries = await queueRepo
       .createQueryBuilder("queue")
       .setLock("pessimistic_write")
-      .where("queue.doctor_id = :doctorId", { doctorId })
-      .andWhere("queue.queue_date = :date", { date })
-      .orderBy("queue.serial_number", "ASC")
+      .where("queue.doctorId = :doctorId", { doctorId })
+      .andWhere("queue.queueDate = :date", { date })
+      .orderBy("queue.serialNumber", "ASC")
       .getMany();
 
     // Finish whoever was being seen.
@@ -200,15 +198,14 @@ export async function callNextPatient(
 
     const appointment = await appointmentRepo.findOne({
       where: { id: next.appointmentId },
+      relations: { patient: true },
     });
     if (appointment) {
       appointment.status = AppointmentStatus.IN_PROGRESS;
       appointment.version += 1;
       await appointmentRepo.save(appointment);
 
-      const patient = await manager.getRepository(Patient).findOne({
-        where: { id: appointment.patientId },
-      });
+      const patient = appointment.patient;
       if (patient?.userId) {
         const notificationRepo = manager.getRepository(Notification);
         await notificationRepo.save(

@@ -1,4 +1,12 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from "typeorm";
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  ManyToOne,
+  JoinColumn,
+} from "typeorm";
+import { AuthUser } from "./AuthUser.js";
 import { NotificationType } from "./enums.js";
 
 @Entity("notifications")
@@ -23,4 +31,8 @@ export class Notification {
 
   @CreateDateColumn({ name: "created_at" })
   createdAt!: Date;
+
+  @ManyToOne(() => AuthUser)
+  @JoinColumn({ name: "user_id" })
+  user!: AuthUser;
 }

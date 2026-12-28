@@ -1,4 +1,14 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from "typeorm";
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  ManyToOne,
+  JoinColumn,
+  Relation,
+} from "typeorm";
+import { Invoice } from "./Invoice.js";
+import { AuthUser } from "./AuthUser.js";
 import { TransactionType } from "./enums.js";
 
 @Entity("transactions")
@@ -26,4 +36,12 @@ export class Transaction {
 
   @CreateDateColumn({ name: "created_at" })
   createdAt!: Date;
+
+  @ManyToOne(() => Invoice, (invoice) => invoice.transactions)
+  @JoinColumn({ name: "invoice_id" })
+  invoice!: Relation<Invoice>;
+
+  @ManyToOne(() => AuthUser)
+  @JoinColumn({ name: "recorded_by" })
+  recorder!: AuthUser;
 }

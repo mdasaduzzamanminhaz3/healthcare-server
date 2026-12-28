@@ -1,4 +1,13 @@
-import { Entity, PrimaryGeneratedColumn, Column } from "typeorm";
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
+} from "typeorm";
+import { Appointment } from "./Appointment.js";
+import { Doctor } from "./Doctor.js";
+import { Branch } from "./Branch.js";
 import { QueueStatus } from "./enums.js";
 
 @Entity("queue_entries")
@@ -33,4 +42,16 @@ export class QueueEntry {
 
   @Column({ name: "completed_at", type: "timestamp", nullable: true })
   completedAt!: Date | null;
+
+  @ManyToOne(() => Appointment)
+  @JoinColumn({ name: "appointment_id" })
+  appointment!: Appointment;
+
+  @ManyToOne(() => Doctor)
+  @JoinColumn({ name: "doctor_id" })
+  doctor!: Doctor;
+
+  @ManyToOne(() => Branch)
+  @JoinColumn({ name: "branch_id" })
+  branch!: Branch;
 }

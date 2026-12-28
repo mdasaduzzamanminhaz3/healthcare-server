@@ -1,4 +1,12 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from "typeorm";
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  ManyToOne,
+  JoinColumn,
+} from "typeorm";
+import { AuthUser } from "./AuthUser.js";
 
 @Entity("audit_logs")
 export class AuditLog {
@@ -28,4 +36,8 @@ export class AuditLog {
 
   @CreateDateColumn({ name: "created_at" })
   createdAt!: Date;
+
+  @ManyToOne(() => AuthUser, { nullable: true })
+  @JoinColumn({ name: "user_id" })
+  user!: AuthUser | null;
 }

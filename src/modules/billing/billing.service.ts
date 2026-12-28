@@ -1,3 +1,4 @@
+import { FindOptionsWhere } from "typeorm";
 import { AppDataSource } from "../../config/data-source.js";
 import { Branch } from "../../entities/Branch.js";
 import { Invoice } from "../../entities/Invoice.js";
@@ -23,27 +24,36 @@ export interface InvoiceTotals {
   dueAmount: number;
 }
 
-async function computeTotals(
-  manager: typeof AppDataSource.manager,
-  invoice: Invoice
-): Promise<InvoiceTotals> {
-  const rows = await manager.query(
-    `SELECT "type", COALESCE(SUM("amount"), 0)::float AS "total"
-     FROM "transactions" WHERE "invoice_id" = $1 GROUP BY "type"`,
-    [invoice.id]
-  );
-  const byType: Record<string, number> = {};
-  for (const row of rows) byType[row.type] = row.total;
+function totalsFromTransactions(
+  invoice: Invoice,
+  transactions: Transaction[]
+): InvoiceTotals {
+  const sumByType = (type: TransactionType) =>
+    round2(
+      transactions
+        .filter((t) => t.type === type)
+        .reduce((sum, t) => sum + Number(t.amount), 0)
+    );
 
   const totalAmount = Number(invoice.totalAmount);
-  const paidAmount = round2(byType[TransactionType.PAYMENT] || 0);
-  const discountAmount = round2(byType[TransactionType.DISCOUNT] || 0);
-  const refundedAmount = round2(byType[TransactionType.REFUND] || 0);
+  const paidAmount = sumByType(TransactionType.PAYMENT);
+  const discountAmount = sumByType(TransactionType.DISCOUNT);
+  const refundedAmount = sumByType(TransactionType.REFUND);
   const dueAmount = round2(
     totalAmount - discountAmount - (paidAmount - refundedAmount)
   );
 
   return { totalAmount, paidAmount, discountAmount, refundedAmount, dueAmount };
+}
+
+async function computeTotals(
+  manager: typeof AppDataSource.manager,
+  invoice: Invoice
+): Promise<InvoiceTotals> {
+  const transactions = await manager.getRepository(Transaction).find({
+    where: { invoiceId: invoice.id },
+  });
+  return totalsFromTransactions(invoice, transactions);
 }
 
 function statusFromTotals(totals: InvoiceTotals): InvoiceStatus {
@@ -102,49 +112,38 @@ export async function listInvoices(
   actor: { sub: string; role: string },
   filters: { status?: string; branchId?: string }
 ) {
-  const query = AppDataSource.createQueryBuilder()
-    .select([
-      `i."id" AS "id"`,
-      `i."patient_id" AS "patientId"`,
-      `p."full_name" AS "patientName"`,
-      `p."health_id" AS "healthId"`,
-      `i."branch_id" AS "branchId"`,
-      `b."name" AS "branchName"`,
-      `i."total_amount"::float AS "totalAmount"`,
-      `i."status" AS "status"`,
-      `i."created_at" AS "createdAt"`,
-      `COALESCE(SUM(CASE WHEN t."type" = 'PAYMENT' THEN t."amount" ELSE 0 END), 0)::float AS "paidAmount"`,
-      `COALESCE(SUM(CASE WHEN t."type" = 'DISCOUNT' THEN t."amount" ELSE 0 END), 0)::float AS "discountAmount"`,
-      `COALESCE(SUM(CASE WHEN t."type" = 'REFUND' THEN t."amount" ELSE 0 END), 0)::float AS "refundedAmount"`,
-    ])
-    .from("invoices", "i")
-    .leftJoin("patients", "p", `p."id" = i."patient_id"`)
-    .leftJoin("branches", "b", `b."id" = i."branch_id"`)
-    .leftJoin("transactions", "t", `t."invoice_id" = i."id"`)
-    .groupBy(`i."id", p."full_name", p."health_id", b."name"`)
-    .orderBy(`i."created_at"`, "DESC");
-
+  const where: FindOptionsWhere<Invoice> = {};
   if (actor.role === UserRole.PATIENT) {
-    query.andWhere(`p."user_id" = :userId`, { userId: actor.sub });
+    where.patient = { userId: actor.sub };
   }
-  if (filters.status) {
-    query.andWhere(`i."status" = :status`, { status: filters.status });
-  }
-  if (filters.branchId) {
-    query.andWhere(`i."branch_id" = :branchId`, {
-      branchId: filters.branchId,
-    });
-  }
+  if (filters.status) where.status = filters.status as InvoiceStatus;
+  if (filters.branchId) where.branchId = filters.branchId;
 
-  const rows = await query.getRawMany();
-  return rows.map((row) => ({
-    ...row,
-    dueAmount: round2(
-      row.totalAmount -
-        row.discountAmount -
-        (row.paidAmount - row.refundedAmount)
-    ),
-  }));
+  // Relations do the joins (like Django select_related/prefetch_related).
+  const invoices = await AppDataSource.getRepository(Invoice).find({
+    where,
+    relations: { patient: true, branch: true, transactions: true },
+    order: { createdAt: "DESC" },
+  });
+
+  return invoices.map((invoice) => {
+    const totals = totalsFromTransactions(invoice, invoice.transactions ?? []);
+    return {
+      id: invoice.id,
+      patientId: invoice.patientId,
+      patientName: invoice.patient?.fullName ?? null,
+      healthId: invoice.patient?.healthId ?? null,
+      branchId: invoice.branchId,
+      branchName: invoice.branch?.name ?? null,
+      totalAmount: totals.totalAmount,
+      status: invoice.status,
+      createdAt: invoice.createdAt,
+      paidAmount: totals.paidAmount,
+      discountAmount: totals.discountAmount,
+      refundedAmount: totals.refundedAmount,
+      dueAmount: totals.dueAmount,
+    };
+  });
 }
 
 export async function getInvoice(
@@ -181,8 +180,8 @@ export interface AddTransactionInput {
   notes?: string;
 }
 
-// Transactions are an append-only ledger: money is never edited or
-// deleted, corrections are new REFUND/DISCOUNT entries.
+// Append-only ledger: transactions are never edited or deleted.
+// A mistake is corrected with a new REFUND/DISCOUNT entry.
 export async function addTransaction(
   actor: { sub: string; role: string },
   invoiceId: string,
@@ -208,17 +207,15 @@ export async function addTransaction(
     ) {
       throw new AppError(
         400,
-        `Amount exceeds the due amount of ${totals.dueAmount.toFixed(2)}`
+        `Amount exceeds the due amount of ${totals.dueAmount}`
       );
     }
-    if (input.type === TransactionType.REFUND) {
-      const refundable = round2(totals.paidAmount - totals.refundedAmount);
-      if (amount > refundable) {
-        throw new AppError(
-          400,
-          `Refund exceeds the paid amount of ${refundable.toFixed(2)}`
-        );
-      }
+    const netPaid = round2(totals.paidAmount - totals.refundedAmount);
+    if (input.type === TransactionType.REFUND && amount > netPaid) {
+      throw new AppError(
+        400,
+        `Refund exceeds the amount actually paid (${netPaid})`
+      );
     }
 
     const transactionRepo = manager.getRepository(Transaction);
@@ -259,57 +256,48 @@ export async function addTransaction(
 }
 
 export async function getBillingSummary() {
-  const branchRows = await AppDataSource.query(
-    `SELECT b."id" AS "branchId", b."name" AS "branchName", b."code" AS "branchCode",
-            COUNT(DISTINCT i."id")::int AS "invoiceCount",
-            COALESCE(SUM(i."total_amount"), 0)::float AS "billedAmount"
-     FROM "branches" b
-     LEFT JOIN "invoices" i ON i."branch_id" = b."id"
-     GROUP BY b."id", b."name", b."code"
-     ORDER BY b."name" ASC`
-  );
+  const branches = await AppDataSource.getRepository(Branch).find({
+    order: { name: "ASC" },
+  });
+  const invoices = await AppDataSource.getRepository(Invoice).find({
+    relations: { transactions: true },
+  });
 
-  const transactionRows = await AppDataSource.query(
-    `SELECT i."branch_id" AS "branchId", t."type" AS "type",
-            COALESCE(SUM(t."amount"), 0)::float AS "total"
-     FROM "transactions" t
-     JOIN "invoices" i ON i."id" = t."invoice_id"
-     GROUP BY i."branch_id", t."type"`
-  );
-
-  const branches = branchRows.map((branch: Record<string, unknown>) => {
-    const sums: Record<string, number> = {};
-    for (const row of transactionRows) {
-      if (row.branchId === branch.branchId) sums[row.type] = row.total;
-    }
-    const collected = round2(
-      (sums[TransactionType.PAYMENT] || 0) -
-        (sums[TransactionType.REFUND] || 0)
+  const branchSummaries = branches.map((branch) => {
+    const branchInvoices = invoices.filter((i) => i.branchId === branch.id);
+    const billedAmount = round2(
+      branchInvoices.reduce((sum, i) => sum + Number(i.totalAmount), 0)
     );
-    const discount = round2(sums[TransactionType.DISCOUNT] || 0);
+    const allTransactions = branchInvoices.flatMap(
+      (i) => i.transactions ?? []
+    );
+    const sumByType = (type: TransactionType) =>
+      round2(
+        allTransactions
+          .filter((t) => t.type === type)
+          .reduce((sum, t) => sum + Number(t.amount), 0)
+      );
+    const collectedAmount = round2(
+      sumByType(TransactionType.PAYMENT) - sumByType(TransactionType.REFUND)
+    );
+    const discountAmount = sumByType(TransactionType.DISCOUNT);
+
     return {
-      ...branch,
-      collectedAmount: collected,
-      discountAmount: discount,
-      dueAmount: round2(
-        Number(branch.billedAmount) - discount - collected
-      ),
+      branchId: branch.id,
+      branchName: branch.name,
+      branchCode: branch.code,
+      invoiceCount: branchInvoices.length,
+      billedAmount,
+      collectedAmount,
+      discountAmount,
+      dueAmount: round2(billedAmount - discountAmount - collectedAmount),
     };
   });
 
-  const totals = branches.reduce(
-    (
-      acc: {
-        invoiceCount: number;
-        billedAmount: number;
-        collectedAmount: number;
-        discountAmount: number;
-        dueAmount: number;
-      },
-      branch: (typeof branches)[number]
-    ) => ({
-      invoiceCount: acc.invoiceCount + Number(branch.invoiceCount),
-      billedAmount: round2(acc.billedAmount + Number(branch.billedAmount)),
+  const totals = branchSummaries.reduce(
+    (acc, branch) => ({
+      invoiceCount: acc.invoiceCount + branch.invoiceCount,
+      billedAmount: round2(acc.billedAmount + branch.billedAmount),
       collectedAmount: round2(acc.collectedAmount + branch.collectedAmount),
       discountAmount: round2(acc.discountAmount + branch.discountAmount),
       dueAmount: round2(acc.dueAmount + branch.dueAmount),
@@ -323,5 +311,5 @@ export async function getBillingSummary() {
     }
   );
 
-  return { totals, branches };
+  return { totals, branches: branchSummaries };
 }

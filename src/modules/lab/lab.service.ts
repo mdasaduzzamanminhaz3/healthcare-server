@@ -1,3 +1,4 @@
+import { FindOptionsWhere } from "typeorm";
 import { AppDataSource } from "../../config/data-source.js";
 import { Branch } from "../../entities/Branch.js";
 import { Doctor } from "../../entities/Doctor.js";
@@ -92,39 +93,34 @@ export async function listLabOrders(
   actor: { sub: string; role: string },
   filters: { status?: string; branchId?: string }
 ) {
-  const query = AppDataSource.createQueryBuilder()
-    .select([
-      `o."id" AS "id"`,
-      `o."tracking_id" AS "trackingId"`,
-      `o."patient_id" AS "patientId"`,
-      `p."full_name" AS "patientName"`,
-      `p."health_id" AS "healthId"`,
-      `o."doctor_id" AS "doctorId"`,
-      `o."branch_id" AS "branchId"`,
-      `b."name" AS "branchName"`,
-      `o."test_name" AS "testName"`,
-      `o."price" AS "price"`,
-      `o."status" AS "status"`,
-      `o."created_at" AS "createdAt"`,
-    ])
-    .from("lab_orders", "o")
-    .leftJoin("patients", "p", `p."id" = o."patient_id"`)
-    .leftJoin("branches", "b", `b."id" = o."branch_id"`)
-    .orderBy(`o."created_at"`, "DESC");
-
+  const where: FindOptionsWhere<LabOrder> = {};
   if (actor.role === UserRole.PATIENT) {
-    query.andWhere(`p."user_id" = :userId`, { userId: actor.sub });
+    where.patient = { userId: actor.sub };
   }
-  if (filters.status) {
-    query.andWhere(`o."status" = :status`, { status: filters.status });
-  }
-  if (filters.branchId) {
-    query.andWhere(`o."branch_id" = :branchId`, {
-      branchId: filters.branchId,
-    });
-  }
+  if (filters.status) where.status = filters.status as LabOrderStatus;
+  if (filters.branchId) where.branchId = filters.branchId;
 
-  return query.getRawMany();
+  // Relations do the joins (like Django select_related), no raw SQL.
+  const orders = await AppDataSource.getRepository(LabOrder).find({
+    where,
+    relations: { patient: true, branch: true },
+    order: { createdAt: "DESC" },
+  });
+
+  return orders.map((order) => ({
+    id: order.id,
+    trackingId: order.trackingId,
+    patientId: order.patientId,
+    patientName: order.patient?.fullName ?? null,
+    healthId: order.patient?.healthId ?? null,
+    doctorId: order.doctorId,
+    branchId: order.branchId,
+    branchName: order.branch?.name ?? null,
+    testName: order.testName,
+    price: order.price,
+    status: order.status,
+    createdAt: order.createdAt,
+  }));
 }
 
 async function getOrderOrThrow(

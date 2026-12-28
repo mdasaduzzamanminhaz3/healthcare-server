@@ -4,7 +4,12 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
+  ManyToOne,
+  JoinColumn,
 } from "typeorm";
+import { Patient } from "./Patient.js";
+import { Doctor } from "./Doctor.js";
+import { Branch } from "./Branch.js";
 import { LabOrderStatus } from "./enums.js";
 
 @Entity("lab_orders")
@@ -42,4 +47,16 @@ export class LabOrder {
 
   @UpdateDateColumn({ name: "updated_at" })
   updatedAt!: Date;
+
+  @ManyToOne(() => Patient)
+  @JoinColumn({ name: "patient_id" })
+  patient!: Patient;
+
+  @ManyToOne(() => Doctor, { nullable: true })
+  @JoinColumn({ name: "doctor_id" })
+  doctor!: Doctor | null;
+
+  @ManyToOne(() => Branch)
+  @JoinColumn({ name: "branch_id" })
+  branch!: Branch;
 }

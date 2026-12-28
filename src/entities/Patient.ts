@@ -3,7 +3,10 @@ import {
   PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
+  ManyToOne,
+  JoinColumn,
 } from "typeorm";
+import { AuthUser } from "./AuthUser.js";
 
 @Entity("patients")
 export class Patient {
@@ -36,4 +39,8 @@ export class Patient {
 
   @CreateDateColumn({ name: "created_at" })
   createdAt!: Date;
+
+  @ManyToOne(() => AuthUser, { nullable: true })
+  @JoinColumn({ name: "user_id" })
+  user!: AuthUser | null;
 }

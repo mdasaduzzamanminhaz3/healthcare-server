@@ -1,4 +1,12 @@
-import { Entity, PrimaryGeneratedColumn, Column } from "typeorm";
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
+} from "typeorm";
+import { Doctor } from "./Doctor.js";
+import { Branch } from "./Branch.js";
 
 @Entity("doctor_schedules")
 export class DoctorSchedule {
@@ -25,4 +33,12 @@ export class DoctorSchedule {
 
   @Column({ name: "is_available", type: "boolean", default: true })
   isAvailable!: boolean;
+
+  @ManyToOne(() => Doctor)
+  @JoinColumn({ name: "doctor_id" })
+  doctor!: Doctor;
+
+  @ManyToOne(() => Branch)
+  @JoinColumn({ name: "branch_id" })
+  branch!: Branch;
 }

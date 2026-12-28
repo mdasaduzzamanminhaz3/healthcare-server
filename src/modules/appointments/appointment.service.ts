@@ -1,3 +1,4 @@
+import { FindOptionsWhere, Not } from "typeorm";
 import { AppDataSource } from "../../config/data-source.js";
 import { Appointment } from "../../entities/Appointment.js";
 import { Doctor } from "../../entities/Doctor.js";
@@ -95,11 +96,11 @@ export async function bookAppointment(
         .getRepository(DoctorSchedule)
         .createQueryBuilder("schedule")
         .setLock("pessimistic_write")
-        .where("schedule.doctor_id = :doctorId", { doctorId: doctor.id })
-        .andWhere("schedule.day_of_week = :dayOfWeek", { dayOfWeek })
-        .andWhere("schedule.is_available = true");
+        .where("schedule.doctorId = :doctorId", { doctorId: doctor.id })
+        .andWhere("schedule.dayOfWeek = :dayOfWeek", { dayOfWeek })
+        .andWhere("schedule.isAvailable = true");
       if (input.branchId) {
-        scheduleQuery.andWhere("schedule.branch_id = :branchId", {
+        scheduleQuery.andWhere("schedule.branchId = :branchId", {
           branchId: input.branchId,
         });
       }
@@ -123,30 +124,28 @@ export async function bookAppointment(
         throw new AppError(400, "Invalid slot time for this doctor");
       }
 
-      const clash = await appointmentRepo
-        .createQueryBuilder("appointment")
-        .where("appointment.doctor_id = :doctorId", { doctorId: doctor.id })
-        .andWhere("appointment.appointment_date = :date", {
-          date: input.appointmentDate,
-        })
-        .andWhere("appointment.slot_time = :slotTime", {
+      const clash = await appointmentRepo.findOne({
+        where: {
+          doctorId: doctor.id,
+          appointmentDate: input.appointmentDate,
           slotTime: input.slotTime,
-        })
-        .andWhere("appointment.status != :cancelled", {
-          cancelled: AppointmentStatus.CANCELLED,
-        })
-        .getOne();
+          status: Not(AppointmentStatus.CANCELLED),
+        },
+      });
       if (clash) {
         throw new AppError(409, SLOT_TAKEN_MESSAGE);
       }
 
-      const serialRows = await manager.query(
-        `SELECT COALESCE(MAX("serial_number"), 0)::int AS "maxSerial"
-         FROM "appointments"
-         WHERE "doctor_id" = $1 AND "branch_id" = $2
-           AND "appointment_date" = $3 AND "status" != 'CANCELLED'`,
-        [doctor.id, schedule.branchId, input.appointmentDate]
-      );
+      const lastAppointment = await appointmentRepo.findOne({
+        where: {
+          doctorId: doctor.id,
+          branchId: schedule.branchId,
+          appointmentDate: input.appointmentDate,
+          status: Not(AppointmentStatus.CANCELLED),
+        },
+        order: { serialNumber: "DESC" },
+      });
+      const nextSerial = (lastAppointment?.serialNumber ?? 0) + 1;
 
       const appointment = await appointmentRepo.save(
         appointmentRepo.create({
@@ -155,7 +154,7 @@ export async function bookAppointment(
           branchId: schedule.branchId,
           appointmentDate: input.appointmentDate,
           slotTime: input.slotTime,
-          serialNumber: serialRows[0].maxSerial + 1,
+          serialNumber: nextSerial,
           status: AppointmentStatus.CONFIRMED,
           idempotencyKey,
         })
@@ -197,49 +196,39 @@ export async function listAppointments(
   actor: { sub: string; role: string },
   filters: { date?: string; doctorId?: string; status?: string }
 ) {
-  const query = AppDataSource.createQueryBuilder()
-    .select([
-      `a."id" AS "id"`,
-      `a."patient_id" AS "patientId"`,
-      `p."full_name" AS "patientName"`,
-      `p."health_id" AS "healthId"`,
-      `a."doctor_id" AS "doctorId"`,
-      `u."name" AS "doctorName"`,
-      `a."branch_id" AS "branchId"`,
-      `b."name" AS "branchName"`,
-      `a."appointment_date" AS "appointmentDate"`,
-      `a."slot_time" AS "slotTime"`,
-      `a."serial_number" AS "serialNumber"`,
-      `a."status" AS "status"`,
-      `a."created_at" AS "createdAt"`,
-    ])
-    .from("appointments", "a")
-    .leftJoin("patients", "p", `p."id" = a."patient_id"`)
-    .leftJoin("doctors", "d", `d."id" = a."doctor_id"`)
-    .leftJoin("user", "u", `u."id" = d."user_id"`)
-    .leftJoin("branches", "b", `b."id" = a."branch_id"`)
-    .orderBy(`a."appointment_date"`, "ASC")
-    .addOrderBy(`a."slot_time"`, "ASC");
-
+  const where: FindOptionsWhere<Appointment> = {};
   if (actor.role === UserRole.PATIENT) {
-    query.andWhere(`p."user_id" = :userId`, { userId: actor.sub });
+    where.patient = { userId: actor.sub };
   }
   if (actor.role === UserRole.DOCTOR) {
-    query.andWhere(`d."user_id" = :userId`, { userId: actor.sub });
+    where.doctor = { userId: actor.sub };
   }
-  if (filters.date) {
-    query.andWhere(`a."appointment_date" = :date`, { date: filters.date });
-  }
-  if (filters.doctorId) {
-    query.andWhere(`a."doctor_id" = :doctorId`, {
-      doctorId: filters.doctorId,
-    });
-  }
-  if (filters.status) {
-    query.andWhere(`a."status" = :status`, { status: filters.status });
-  }
+  if (filters.date) where.appointmentDate = filters.date;
+  if (filters.doctorId) where.doctorId = filters.doctorId;
+  if (filters.status) where.status = filters.status as AppointmentStatus;
 
-  return query.getRawMany();
+  // Relations do the joins (like Django select_related), no raw SQL.
+  const appointments = await AppDataSource.getRepository(Appointment).find({
+    where,
+    relations: { patient: true, doctor: { user: true }, branch: true },
+    order: { appointmentDate: "ASC", slotTime: "ASC" },
+  });
+
+  return appointments.map((appointment) => ({
+    id: appointment.id,
+    patientId: appointment.patientId,
+    patientName: appointment.patient?.fullName ?? null,
+    healthId: appointment.patient?.healthId ?? null,
+    doctorId: appointment.doctorId,
+    doctorName: appointment.doctor?.user?.name ?? null,
+    branchId: appointment.branchId,
+    branchName: appointment.branch?.name ?? null,
+    appointmentDate: appointment.appointmentDate,
+    slotTime: appointment.slotTime,
+    serialNumber: appointment.serialNumber,
+    status: appointment.status,
+    createdAt: appointment.createdAt,
+  }));
 }
 
 export async function cancelAppointment(

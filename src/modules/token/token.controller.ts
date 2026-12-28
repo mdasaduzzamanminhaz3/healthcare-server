@@ -2,6 +2,7 @@ import { Response, NextFunction } from "express";
 import { fromNodeHeaders } from "better-auth/node";
 import { auth } from "../../config/auth.js";
 import { AppDataSource } from "../../config/data-source.js";
+import { AuthUser } from "../../entities/AuthUser.js";
 import { AuthRequest } from "../../middlewares/auth.js";
 import {
   signAccessToken,
@@ -84,11 +85,9 @@ export async function refreshToken(
         .json({ success: false, message: "Invalid or expired refresh token" });
     }
 
-    const rows = await AppDataSource.query(
-      `SELECT "id", "email", "role", "branchId", "isActive" FROM "user" WHERE "id" = $1`,
-      [payload.sub]
-    );
-    const user = rows[0] as BridgeUser | undefined;
+    const user = await AppDataSource.getRepository(AuthUser).findOne({
+      where: { id: payload.sub },
+    });
 
     if (!user || user.isActive === false) {
       return res
