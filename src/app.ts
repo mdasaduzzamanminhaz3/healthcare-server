@@ -37,6 +37,16 @@ app.all("/api/auth/*splat", toNodeHandler(auth));
 
 app.use(express.json());
 
+app.get("/", (_req, res) => {
+  res.status(200).json({
+    success: true,
+    service: "healthcare-server",
+    message: "Healthcare & Diagnostic Center API is running",
+    docs: "/api-docs",
+    health: "/health",
+  });
+});
+
 app.get("/health", (_req, res) => {
   res.status(200).json({ status: "ok", service: "healthcare-server" });
 });
