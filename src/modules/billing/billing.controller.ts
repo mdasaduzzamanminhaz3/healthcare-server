@@ -1,5 +1,4 @@
-import { Response, NextFunction } from "express";
-import { AuthRequest } from "../../middlewares/auth.js";
+import { asyncHandler, ok } from "../../utils/http.js";
 import {
   createInvoice,
   listInvoices,
@@ -8,83 +7,33 @@ import {
   getBillingSummary,
 } from "./billing.service.js";
 
-export async function create(
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction
-) {
-  try {
-    const invoice = await createInvoice(req.user!, req.body, req.ip ?? null);
-    return res.status(201).json({
-      success: true,
-      message: "Invoice created",
-      data: invoice,
-    });
-  } catch (err) {
-    return next(err);
-  }
-}
+export const create = asyncHandler(async (req, res) => {
+  const invoice = await createInvoice(req.user!, req.body, req.ip ?? null);
+  return ok(res, invoice, { status: 201, message: "Invoice created" });
+});
 
-export async function list(
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction
-) {
-  try {
-    const invoices = await listInvoices(req.user!, {
-      status: req.query.status ? String(req.query.status) : undefined,
-      branchId: req.query.branchId ? String(req.query.branchId) : undefined,
-    });
-    return res.status(200).json({ success: true, data: invoices });
-  } catch (err) {
-    return next(err);
-  }
-}
+export const list = asyncHandler(async (req, res) => {
+  const invoices = await listInvoices(req.user!, {
+    status: req.query.status ? String(req.query.status) : undefined,
+    branchId: req.query.branchId ? String(req.query.branchId) : undefined,
+  });
+  return ok(res, invoices);
+});
 
-export async function getOne(
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction
-) {
-  try {
-    const data = await getInvoice(req.user!, String(req.params.id));
-    return res.status(200).json({ success: true, data });
-  } catch (err) {
-    return next(err);
-  }
-}
+export const getOne = asyncHandler(async (req, res) => {
+  return ok(res, await getInvoice(req.user!, String(req.params.id)));
+});
 
-export async function addTxn(
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction
-) {
-  try {
-    const data = await addTransaction(
-      req.user!,
-      String(req.params.id),
-      req.body,
-      req.ip ?? null
-    );
-    return res.status(201).json({
-      success: true,
-      message: "Transaction recorded",
-      data,
-    });
-  } catch (err) {
-    return next(err);
-  }
-}
+export const addTxn = asyncHandler(async (req, res) => {
+  const data = await addTransaction(
+    req.user!,
+    String(req.params.id),
+    req.body,
+    req.ip ?? null
+  );
+  return ok(res, data, { status: 201, message: "Transaction recorded" });
+});
 
-export async function summary(
-  _req: AuthRequest,
-  res: Response,
-  next: NextFunction
-) {
-  try {
-    const data = await getBillingSummary();
-    return res.status(200).json({ success: true, data });
-  } catch (err) {
-    return next(err);
-  }
-}
+export const summary = asyncHandler(async (_req, res) => {
+  return ok(res, await getBillingSummary());
+});

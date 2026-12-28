@@ -1,5 +1,4 @@
-import { Response, NextFunction } from "express";
-import { AuthRequest } from "../../middlewares/auth.js";
+import { asyncHandler, ok } from "../../utils/http.js";
 import {
   checkInAppointment,
   getQueue,
@@ -13,80 +12,41 @@ function todayDhaka() {
   );
 }
 
-export async function checkIn(
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction
-) {
-  try {
-    const data = await checkInAppointment(
-      req.user!,
-      String(req.params.appointmentId),
-      req.ip ?? null
-    );
-    return res.status(200).json({
-      success: true,
-      message: "Patient checked in to the queue",
-      data,
-    });
-  } catch (err) {
-    return next(err);
-  }
-}
+export const checkIn = asyncHandler(async (req, res) => {
+  const data = await checkInAppointment(
+    req.user!,
+    String(req.params.appointmentId),
+    req.ip ?? null
+  );
+  return ok(res, data, { message: "Patient checked in to the queue" });
+});
 
-export async function getDoctorQueue(
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction
-) {
-  try {
-    const date = String(req.params.date || todayDhaka());
-    const data = await getQueue(String(req.params.doctorId), date);
-    return res.status(200).json({ success: true, data });
-  } catch (err) {
-    return next(err);
-  }
-}
+export const getDoctorQueue = asyncHandler(async (req, res) => {
+  const date = String(req.params.date || todayDhaka());
+  return ok(res, await getQueue(String(req.params.doctorId), date));
+});
 
-export async function callNext(
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction
-) {
-  try {
-    const date = String(req.body?.date || todayDhaka());
-    const { called, summary } = await callNextPatient(
-      req.user!,
-      String(req.params.doctorId),
-      date,
-      req.ip ?? null
-    );
-    return res.status(200).json({
-      success: true,
-      message: called
-        ? `Serial ${called.serialNumber} called`
-        : "No patients waiting in the queue",
-      data: { called, summary },
-    });
-  } catch (err) {
-    return next(err);
-  }
-}
+export const callNext = asyncHandler(async (req, res) => {
+  const date = String(req.body?.date || todayDhaka());
+  const { called, summary } = await callNextPatient(
+    req.user!,
+    String(req.params.doctorId),
+    date,
+    req.ip ?? null
+  );
+  return ok(res, { called, summary }, {
+    message: called
+      ? `Serial ${called.serialNumber} called`
+      : "No patients waiting in the queue",
+  });
+});
 
-export async function patchStatus(
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction
-) {
-  try {
-    const entry = await updateQueueStatus(
-      req.user!,
-      String(req.params.id),
-      req.body.status,
-      req.ip ?? null
-    );
-    return res.status(200).json({ success: true, data: entry });
-  } catch (err) {
-    return next(err);
-  }
-}
+export const patchStatus = asyncHandler(async (req, res) => {
+  const entry = await updateQueueStatus(
+    req.user!,
+    String(req.params.id),
+    req.body.status,
+    req.ip ?? null
+  );
+  return ok(res, entry);
+});

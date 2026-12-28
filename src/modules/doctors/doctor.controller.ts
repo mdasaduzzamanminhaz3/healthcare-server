@@ -1,58 +1,31 @@
-import { Response, NextFunction } from "express";
-import { AuthRequest } from "../../middlewares/auth.js";
+import { asyncHandler, ok } from "../../utils/http.js";
 import {
   listDoctors,
   getDoctorSlots,
   updateDoctorSchedule,
 } from "./doctor.service.js";
 
-export async function getDoctors(
-  _req: AuthRequest,
-  res: Response,
-  next: NextFunction
-) {
-  try {
-    const doctors = await listDoctors();
-    return res.status(200).json({ success: true, data: doctors });
-  } catch (err) {
-    return next(err);
-  }
-}
+export const getDoctors = asyncHandler(async (_req, res) => {
+  return ok(res, await listDoctors());
+});
 
-export async function getSlots(
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction
-) {
-  try {
-    const date = String(req.query.date || "");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      return res.status(400).json({
-        success: false,
-        message: "date query is required in YYYY-MM-DD format",
-      });
-    }
-    const data = await getDoctorSlots(String(req.params.id), date);
-    return res.status(200).json({ success: true, data });
-  } catch (err) {
-    return next(err);
+export const getSlots = asyncHandler(async (req, res) => {
+  const date = String(req.query.date || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return res.status(400).json({
+      success: false,
+      message: "date query is required in YYYY-MM-DD format",
+    });
   }
-}
+  return ok(res, await getDoctorSlots(String(req.params.id), date));
+});
 
-export async function patchSchedule(
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction
-) {
-  try {
-    const data = await updateDoctorSchedule(
-      req.user!,
-      String(req.params.id),
-      req.body,
-      req.ip ?? null
-    );
-    return res.status(200).json({ success: true, data });
-  } catch (err) {
-    return next(err);
-  }
-}
+export const patchSchedule = asyncHandler(async (req, res) => {
+  const data = await updateDoctorSchedule(
+    req.user!,
+    String(req.params.id),
+    req.body,
+    req.ip ?? null
+  );
+  return ok(res, data);
+});
