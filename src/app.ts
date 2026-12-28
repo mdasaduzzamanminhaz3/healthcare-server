@@ -12,6 +12,8 @@ import {
 import branchRoutes from "./modules/branches/branch.routes.js";
 import doctorRoutes from "./modules/doctors/doctor.routes.js";
 import patientRoutes from "./modules/patients/patient.routes.js";
+import appointmentRoutes from "./modules/appointments/appointment.routes.js";
+
 const app = express();
 
 app.use(
@@ -35,6 +37,7 @@ app.get("/health", (_req, res) => {
 app.use("/api/branches", branchRoutes);
 app.use("/api/doctors", doctorRoutes);
 app.use("/api/patients", patientRoutes);
+app.use("/api/appointments", appointmentRoutes);
 setupSwagger(app);
 app.use(notFoundHandler);
 app.use(errorHandler);

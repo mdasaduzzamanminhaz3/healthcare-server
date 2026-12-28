@@ -57,6 +57,7 @@ const swaggerDocument = {
     { name: "Branches", description: "Diagnostic center branches" },
     { name: "Doctors", description: "Doctors, slots and schedules" },
     { name: "Patients", description: "Unified patient profile across branches" },
+    { name: "Appointments", description: "Booking with double-booking prevention" },
   ],
   paths: {
     "/health": {
@@ -215,6 +216,56 @@ const swaggerDocument = {
           },
         }
       ),
+    },
+    "/api/appointments": {
+      post: op(
+        "Appointments",
+        "Book an appointment (PATIENT books for self; RECEPTIONIST/ADMIN pass patientId). Send Idempotency-Key header to prevent duplicate booking on retry. Same slot booked twice returns 409.",
+        {
+          security: true,
+          parameters: [
+            {
+              name: "Idempotency-Key",
+              in: "header",
+              required: false,
+              schema: { type: "string", example: "booking-001" },
+            },
+          ],
+          requestBody: {
+            type: "object",
+            required: ["doctorId", "appointmentDate", "slotTime"],
+            properties: {
+              patientId: { type: "string", format: "uuid" },
+              doctorId: { type: "string", format: "uuid" },
+              branchId: { type: "string", format: "uuid" },
+              appointmentDate: { type: "string", example: "2027-01-05" },
+              slotTime: { type: "string", example: "10:00" },
+            },
+          },
+          responses: {
+            "201": { description: "Appointment booked with serial number" },
+            "409": { description: "This slot has just been booked" },
+          },
+        }
+      ),
+      get: op(
+        "Appointments",
+        "List appointments (patients see own, doctors see own; filter by date/doctorId/status)",
+        {
+          security: true,
+          parameters: [
+            { name: "date", in: "query", schema: { type: "string", example: "2027-01-05" } },
+            { name: "doctorId", in: "query", schema: { type: "string", format: "uuid" } },
+            { name: "status", in: "query", schema: { type: "string", example: "CONFIRMED" } },
+          ],
+        }
+      ),
+    },
+    "/api/appointments/{id}/cancel": {
+      patch: op("Appointments", "Cancel an appointment (frees the slot)", {
+        security: true,
+        parameters: [idParam],
+      }),
     },
   },
   components: {
