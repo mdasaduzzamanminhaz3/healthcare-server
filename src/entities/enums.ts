@@ -15,3 +15,42 @@ export enum AppointmentStatus {
   COMPLETED = "COMPLETED",
   CANCELLED = "CANCELLED",
 }
+
+
+export enum QueueStatus {
+  WAITING = "WAITING",
+  CALLED = "CALLED",
+  IN_CONSULTATION = "IN_CONSULTATION",
+  SKIPPED = "SKIPPED",
+  DONE = "DONE",
+}
+
+export enum LabOrderStatus {
+  ORDERED = "ORDERED",
+  SAMPLE_COLLECTED = "SAMPLE_COLLECTED",
+  IN_LAB_PROCESSING = "IN_LAB_PROCESSING",
+  PENDING_APPROVAL = "PENDING_APPROVAL",
+  APPROVED = "APPROVED",
+  DELIVERED = "DELIVERED",
+}
+
+export enum InvoiceStatus {
+  UNPAID = "UNPAID",
+  PARTIAL = "PARTIAL",
+  PAID = "PAID",
+  REFUNDED = "REFUNDED",
+}
+
+export enum TransactionType {
+  PAYMENT = "PAYMENT",
+  DISCOUNT = "DISCOUNT",
+  REFUND = "REFUND",
+}
+
+export enum NotificationType {
+  APPOINTMENT = "APPOINTMENT",
+  QUEUE = "QUEUE",
+  SCHEDULE_CHANGE = "SCHEDULE_CHANGE",
+  LAB_REPORT = "LAB_REPORT",
+  BILLING = "BILLING",
+}
