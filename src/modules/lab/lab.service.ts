@@ -13,6 +13,11 @@ import {
 } from "../../entities/enums.js";
 import { AppError } from "../../utils/AppError.js";
 import { writeAuditLog } from "../audit/audit.service.js";
+import {
+  Actor,
+  CreateLabOrderInput,
+  SubmitReportInput,
+} from "../../types.js";
 
 // Strict forward-only state machine. APPROVED is only reachable through
 // the approve endpoint, PENDING_APPROVAL only by submitting a report.
@@ -25,16 +30,8 @@ const ALLOWED_TRANSITIONS: Record<string, LabOrderStatus[]> = {
   [LabOrderStatus.DELIVERED]: [],
 };
 
-export interface CreateLabOrderInput {
-  patientId: string;
-  doctorId?: string;
-  branchId: string;
-  testName: string;
-  price: number;
-}
-
 export async function createLabOrder(
-  actor: { sub: string; role: string },
+  actor: Actor,
   input: CreateLabOrderInput,
   ipAddress: string | null
 ) {
@@ -90,7 +87,7 @@ export async function createLabOrder(
 }
 
 export async function listLabOrders(
-  actor: { sub: string; role: string },
+  actor: Actor,
   filters: { status?: string; branchId?: string }
 ) {
   const where: FindOptionsWhere<LabOrder> = {};
@@ -138,7 +135,7 @@ async function getOrderOrThrow(
 }
 
 export async function updateLabOrderStatus(
-  actor: { sub: string; role: string },
+  actor: Actor,
   orderId: string,
   status: LabOrderStatus,
   ipAddress: string | null
@@ -175,14 +172,8 @@ export async function updateLabOrderStatus(
   });
 }
 
-export interface SubmitReportInput {
-  resultData: Record<string, unknown>;
-  summaryNotes?: string;
-  revisionReason?: string;
-}
-
 export async function submitLabReport(
-  actor: { sub: string; role: string },
+  actor: Actor,
   orderId: string,
   input: SubmitReportInput,
   ipAddress: string | null
@@ -258,7 +249,7 @@ export async function submitLabReport(
 }
 
 export async function approveLabReport(
-  actor: { sub: string; role: string },
+  actor: Actor,
   orderId: string,
   ipAddress: string | null
 ) {
@@ -324,10 +315,7 @@ export async function approveLabReport(
   });
 }
 
-export async function getLabReport(
-  actor: { sub: string; role: string },
-  orderId: string
-) {
+export async function getLabReport(actor: Actor, orderId: string) {
   const order = await AppDataSource.getRepository(LabOrder).findOne({
     where: { id: orderId },
   });

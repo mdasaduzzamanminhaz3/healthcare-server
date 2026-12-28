@@ -11,17 +11,14 @@ import {
 } from "../../entities/enums.js";
 import { AppError } from "../../utils/AppError.js";
 import { writeAuditLog } from "../audit/audit.service.js";
+import {
+  Actor,
+  AddTransactionInput,
+  InvoiceTotals,
+} from "../../types.js";
 
 function round2(value: number) {
   return Math.round(value * 100) / 100;
-}
-
-export interface InvoiceTotals {
-  totalAmount: number;
-  paidAmount: number;
-  discountAmount: number;
-  refundedAmount: number;
-  dueAmount: number;
 }
 
 function totalsFromTransactions(
@@ -67,7 +64,7 @@ function statusFromTotals(totals: InvoiceTotals): InvoiceStatus {
 }
 
 export async function createInvoice(
-  actor: { sub: string; role: string },
+  actor: Actor,
   input: { patientId: string; branchId: string; totalAmount: number },
   ipAddress: string | null
 ) {
@@ -109,7 +106,7 @@ export async function createInvoice(
 }
 
 export async function listInvoices(
-  actor: { sub: string; role: string },
+  actor: Actor,
   filters: { status?: string; branchId?: string }
 ) {
   const where: FindOptionsWhere<Invoice> = {};
@@ -146,10 +143,7 @@ export async function listInvoices(
   });
 }
 
-export async function getInvoice(
-  actor: { sub: string; role: string },
-  invoiceId: string
-) {
+export async function getInvoice(actor: Actor, invoiceId: string) {
   const invoice = await AppDataSource.getRepository(Invoice).findOne({
     where: { id: invoiceId },
   });
@@ -173,17 +167,10 @@ export async function getInvoice(
   return { invoice, totals, transactions };
 }
 
-export interface AddTransactionInput {
-  type: TransactionType;
-  amount: number;
-  paymentMethod: string;
-  notes?: string;
-}
-
 // Append-only ledger: transactions are never edited or deleted.
 // A mistake is corrected with a new REFUND/DISCOUNT entry.
 export async function addTransaction(
-  actor: { sub: string; role: string },
+  actor: Actor,
   invoiceId: string,
   input: AddTransactionInput,
   ipAddress: string | null

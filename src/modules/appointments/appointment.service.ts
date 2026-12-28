@@ -7,6 +7,7 @@ import { Patient } from "../../entities/Patient.js";
 import { AppointmentStatus, UserRole } from "../../entities/enums.js";
 import { AppError } from "../../utils/AppError.js";
 import { writeAuditLog } from "../audit/audit.service.js";
+import { Actor, BookAppointmentInput } from "../../types.js";
 
 const DAY_NAMES = [
   "SUNDAY",
@@ -26,16 +27,8 @@ function timeToMinutes(time: string): number {
   return h * 60 + m;
 }
 
-export interface BookAppointmentInput {
-  patientId?: string;
-  doctorId: string;
-  branchId?: string;
-  appointmentDate: string;
-  slotTime: string;
-}
-
 export async function bookAppointment(
-  actor: { sub: string; role: string },
+  actor: Actor,
   input: BookAppointmentInput,
   idempotencyKey: string | null,
   ipAddress: string | null
@@ -193,7 +186,7 @@ export async function bookAppointment(
 }
 
 export async function listAppointments(
-  actor: { sub: string; role: string },
+  actor: Actor,
   filters: { date?: string; doctorId?: string; status?: string }
 ) {
   const where: FindOptionsWhere<Appointment> = {};
@@ -232,7 +225,7 @@ export async function listAppointments(
 }
 
 export async function cancelAppointment(
-  actor: { sub: string; role: string },
+  actor: Actor,
   appointmentId: string,
   ipAddress: string | null
 ) {

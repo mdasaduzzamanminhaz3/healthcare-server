@@ -10,6 +10,7 @@ import {
 } from "../../entities/enums.js";
 import { AppError } from "../../utils/AppError.js";
 import { writeAuditLog } from "../audit/audit.service.js";
+import { Actor, ScheduleInput } from "../../types.js";
 
 const DAY_NAMES = [
   "SUNDAY",
@@ -93,17 +94,8 @@ export async function getDoctorSlots(doctorId: string, date: string) {
   return { doctorId: doctor.id, branchId: schedule.branchId, date, dayOfWeek, slots };
 }
 
-export interface ScheduleInput {
-  dayOfWeek: string;
-  startTime: string;
-  endTime: string;
-  slotDurationMins: number;
-  isAvailable: boolean;
-  branchId?: string;
-}
-
 export async function updateDoctorSchedule(
-  actor: { sub: string; role: string },
+  actor: Actor,
   doctorId: string,
   input: ScheduleInput,
   ipAddress: string | null

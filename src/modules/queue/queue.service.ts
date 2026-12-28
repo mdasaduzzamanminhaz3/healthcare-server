@@ -12,6 +12,7 @@ import {
 } from "../../entities/enums.js";
 import { AppError } from "../../utils/AppError.js";
 import { writeAuditLog } from "../audit/audit.service.js";
+import { Actor } from "../../types.js";
 
 export async function getQueue(doctorId: string, date: string) {
   // Relations do the joins (like Django select_related), no raw SQL.
@@ -63,7 +64,7 @@ async function broadcastQueue(doctorId: string, date: string) {
 }
 
 export async function checkInAppointment(
-  actor: { sub: string; role: string },
+  actor: Actor,
   appointmentId: string,
   ipAddress: string | null
 ) {
@@ -133,10 +134,7 @@ export async function checkInAppointment(
   return result;
 }
 
-async function assertDoctorAccess(
-  actor: { sub: string; role: string },
-  doctorId: string
-) {
+async function assertDoctorAccess(actor: Actor, doctorId: string) {
   if (actor.role !== UserRole.DOCTOR) return;
   const doctor = await AppDataSource.getRepository(Doctor).findOne({
     where: { id: doctorId },
@@ -147,7 +145,7 @@ async function assertDoctorAccess(
 }
 
 export async function callNextPatient(
-  actor: { sub: string; role: string },
+  actor: Actor,
   doctorId: string,
   date: string,
   ipAddress: string | null
@@ -252,7 +250,7 @@ const ALLOWED_TRANSITIONS: Record<string, QueueStatus[]> = {
 };
 
 export async function updateQueueStatus(
-  actor: { sub: string; role: string },
+  actor: Actor,
   queueEntryId: string,
   status: QueueStatus,
   ipAddress: string | null

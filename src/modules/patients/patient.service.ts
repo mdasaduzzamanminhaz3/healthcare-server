@@ -7,6 +7,7 @@ import { Invoice } from "../../entities/Invoice.js";
 import { UserRole } from "../../entities/enums.js";
 import { AppError } from "../../utils/AppError.js";
 import { writeAuditLog } from "../audit/audit.service.js";
+import { Actor } from "../../types.js";
 
 export async function searchPatients(q: string) {
   return AppDataSource.getRepository(Patient).find({
@@ -31,7 +32,7 @@ async function getPatientOrThrow(patientId: string) {
 }
 
 function assertPatientAccess(
-  actor: { sub: string; role: string },
+  actor: Actor,
   patient: Patient,
   message: string
 ) {
@@ -41,7 +42,7 @@ function assertPatientAccess(
 }
 
 export async function getPatientHistory(
-  actor: { sub: string; role: string },
+  actor: Actor,
   patientId: string
 ) {
   const patient = await getPatientOrThrow(patientId);
@@ -66,7 +67,7 @@ export async function getPatientHistory(
 }
 
 export async function updatePatient(
-  actor: { sub: string; role: string },
+  actor: Actor,
   patientId: string,
   input: Record<string, unknown> & { version: number },
   ipAddress: string | null

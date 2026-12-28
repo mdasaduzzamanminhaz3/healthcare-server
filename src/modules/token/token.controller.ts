@@ -4,19 +4,12 @@ import { auth } from "../../config/auth.js";
 import { AppDataSource } from "../../config/data-source.js";
 import { AuthUser } from "../../entities/AuthUser.js";
 import { AuthRequest } from "../../middlewares/auth.js";
+import { BridgeUser } from "../../types.js";
 import {
   signAccessToken,
   signRefreshToken,
   verifyRefreshToken,
 } from "../(auth)/jwt.js";
-
-interface BridgeUser {
-  id: string;
-  email: string;
-  role: string | null;
-  branchId: string | null;
-  isActive: boolean | null;
-}
 
 function issueTokens(user: BridgeUser) {
   const payload = {

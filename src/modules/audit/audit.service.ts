@@ -1,16 +1,7 @@
 import { EntityManager } from "typeorm";
 import { AppDataSource } from "../../config/data-source.js";
 import { AuditLog } from "../../entities/AuditLog.js";
-
-export interface AuditInput {
-  userId: string | null;
-  action: string;
-  entityType: string;
-  entityId: string;
-  oldValue?: Record<string, unknown> | null;
-  newValue?: Record<string, unknown> | null;
-  ipAddress?: string | null;
-}
+import { AuditInput } from "../../types.js";
 
 export async function writeAuditLog(input: AuditInput, manager?: EntityManager) {
   const repo = manager ? manager.getRepository(AuditLog) : AppDataSource.getRepository(AuditLog);
