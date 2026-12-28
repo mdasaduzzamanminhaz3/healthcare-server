@@ -1,9 +1,8 @@
 import "reflect-metadata";
-import bcrypt from "bcrypt";
 import dotenv from "dotenv";
 import { AppDataSource } from "../config/data-source.js";
+import { auth } from "../config/auth.js";
 import { Branch } from "../entities/Branch.js";
-import { User } from "../entities/User.js";
 import { Patient } from "../entities/Patient.js";
 import { Doctor } from "../entities/Doctor.js";
 import { DoctorSchedule } from "../entities/DoctorSchedule.js";
@@ -11,11 +10,46 @@ import { UserRole } from "../entities/enums.js";
 
 dotenv.config();
 
+const DEMO_PASSWORD = "Demo@1234";
+
+async function ensureAuthUser(input: {
+  email: string;
+  fullName: string;
+  role: UserRole;
+  branchId: string | null;
+}): Promise<{ id: string; email: string }> {
+  const existing = await AppDataSource.query(
+    `SELECT "id", "email" FROM "user" WHERE "email" = $1`,
+    [input.email]
+  );
+
+  let userId: string;
+  if (existing.length > 0) {
+    userId = existing[0].id;
+  } else {
+    const result = await auth.api.signUpEmail({
+      body: {
+        name: input.fullName,
+        email: input.email,
+        password: DEMO_PASSWORD,
+      },
+    });
+    userId = result.user.id;
+  }
+
+  // Role/branch are server-only fields (input: false), set them directly.
+  await AppDataSource.query(
+    `UPDATE "user" SET "role" = $1, "branchId" = $2, "isActive" = true WHERE "id" = $3`,
+    [input.role, input.branchId, userId]
+  );
+
+  return { id: userId, email: input.email };
+}
+
 async function seed() {
   await AppDataSource.initialize();
 
   const branchRepo = AppDataSource.getRepository(Branch);
-  const userRepo = AppDataSource.getRepository(User);
   const patientRepo = AppDataSource.getRepository(Patient);
   const doctorRepo = AppDataSource.getRepository(Doctor);
   const scheduleRepo = AppDataSource.getRepository(DoctorSchedule);
@@ -44,8 +78,6 @@ async function seed() {
     );
   }
 
-  const demoPasswordHash = await bcrypt.hash("Demo@1234", 10);
-
   const demoUsers = [
     { email: "admin@demo.health", fullName: "System Admin", role: UserRole.ADMIN, branchId: null },
     { email: "reception@demo.health", fullName: "Nadia Reception", role: UserRole.RECEPTIONIST, branchId: dhm.id },
@@ -55,19 +87,11 @@ async function seed() {
     { email: "patient@demo.health", fullName: "Karim Patient", role: UserRole.PATIENT, branchId: null },
   ];
 
-  const savedUsers = new Map<string, User>();
+  const savedUsers = new Map<string, { id: string; email: string }>();
   for (const u of demoUsers) {
-    let existing = await userRepo.findOne({ where: { email: u.email } });
-    if (!existing) {
-      existing = await userRepo.save(
-        userRepo.create({
-          ...u,
-          passwordHash: demoPasswordHash,
-          isActive: true,
-        })
-      );
-    }
-    savedUsers.set(u.email, existing);
+    const saved = await ensureAuthUser(u);
+    savedUsers.set(u.email, saved);
+    console.log(` Demo user ready: ${u.email} (${u.role})`);
   }
 
   const doctorUser = savedUsers.get("doctor@demo.health")!;
@@ -103,7 +127,7 @@ async function seed() {
   const patientUser = savedUsers.get("patient@demo.health")!;
   let patient = await patientRepo.findOne({ where: { healthId: "PT-2026-0001" } });
   if (!patient) {
-    await patientRepo.save(
+    patient = await patientRepo.save(
       patientRepo.create({
         userId: patientUser.id,
         healthId: "PT-2026-0001",
@@ -115,10 +139,14 @@ async function seed() {
         version: 1,
       })
     );
+  } else if (patient.userId !== patientUser.id) {
+    patient.userId = patientUser.id;
+    await patientRepo.save(patient);
   }
 
   console.log(" Seed completed successfully (password for all demo users: Demo@1234)");
   await AppDataSource.destroy();
+  process.exit(0);
 }
 
 seed().catch((err) => {

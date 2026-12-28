@@ -3,6 +3,8 @@ import { setupSwagger } from "./config/swagger.js";
 import cors from "cors";
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./config/auth.js";
+import { requireAuth } from "./middlewares/auth.js";
+import {issueToken, refreshToken, me} from "./modules/token/token.controller.js";
 import {
   errorHandler,
   notFoundHandler,
@@ -16,6 +18,10 @@ app.use(
     credentials: true,
   })
 );
+
+app.post("/api/auth/token", express.json(), issueToken);
+app.post("/api/auth/refresh", express.json(), refreshToken);
+app.get("/api/auth/me", requireAuth, me);
 
 app.all("/api/auth/*splat", toNodeHandler(auth));
 
