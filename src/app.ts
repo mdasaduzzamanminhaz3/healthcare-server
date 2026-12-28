@@ -9,7 +9,9 @@ import {
   errorHandler,
   notFoundHandler,
 } from "./middlewares/errorHandler.js";
-
+import branchRoutes from "./modules/branches/branch.routes.js";
+import doctorRoutes from "./modules/doctors/doctor.routes.js";
+import patientRoutes from "./modules/patients/patient.routes.js";
 const app = express();
 
 app.use(
@@ -30,6 +32,9 @@ app.use(express.json());
 app.get("/health", (_req, res) => {
   res.status(200).json({ status: "ok", service: "healthcare-server" });
 });
+app.use("/api/branches", branchRoutes);
+app.use("/api/doctors", doctorRoutes);
+app.use("/api/patients", patientRoutes);
 setupSwagger(app);
 app.use(notFoundHandler);
 app.use(errorHandler);

@@ -1,143 +1,225 @@
 import swaggerUi from "swagger-ui-express";
 import { Express } from "express";
 
+// Helper to keep endpoint definitions short.
+// Every new feature route must be added to `paths` below,
+// otherwise it will not appear in Swagger UI.
+function op(
+  tag: string,
+  summary: string,
+  options: {
+    security?: boolean;
+    parameters?: unknown[];
+    requestBody?: unknown;
+    responses?: Record<string, { description: string }>;
+  } = {}
+) {
+  return {
+    tags: [tag],
+    summary,
+    ...(options.security ? { security: [{ bearerAuth: [] }] } : {}),
+    ...(options.parameters ? { parameters: options.parameters } : {}),
+    ...(options.requestBody
+      ? {
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": { schema: options.requestBody },
+            },
+          },
+        }
+      : {}),
+    responses: options.responses || {
+      "200": { description: "Success" },
+    },
+  };
+}
+
+const idParam = {
+  name: "id",
+  in: "path",
+  required: true,
+  schema: { type: "string", format: "uuid" },
+};
+
 const swaggerDocument = {
   openapi: "3.0.0",
   info: {
     title: "Healthcare & Diagnostic Center API",
     version: "1.0.0",
     description:
-      "Multi-branch healthcare and diagnostic center management API. Authentication is handled by Better Auth (email/password + session), with JWT access/refresh tokens issued for role-based API access.",
+      "Multi-branch healthcare and diagnostic center management API. Authentication is handled by Better Auth (email/password + session), with JWT access/refresh tokens issued for role-based API access. Demo users (password Demo@1234): admin@demo.health, reception@demo.health, labtech@demo.health, pathologist@demo.health, doctor@demo.health, patient@demo.health.",
   },
-  servers: [
-    {
-      url: "http://localhost:5000",
-      description: "Local development server",
-    },
-  ],
+  servers: [{ url: "http://localhost:5000", description: "Local development server" }],
   tags: [
     { name: "Health", description: "Server health check" },
-    { name: "Auth", description: "Better Auth endpoints" },
+    { name: "Auth", description: "Better Auth + JWT bridge endpoints" },
+    { name: "Branches", description: "Diagnostic center branches" },
+    { name: "Doctors", description: "Doctors, slots and schedules" },
+    { name: "Patients", description: "Unified patient profile across branches" },
   ],
   paths: {
     "/health": {
-      get: {
-        tags: ["Health"],
-        summary: "Check server health",
-        responses: {
-          "200": {
-            description: "Server is running",
-            content: {
-              "application/json": {
-                schema: {
-                  type: "object",
-                  properties: {
-                    status: { type: "string", example: "ok" },
-                    service: {
-                      type: "string",
-                      example: "healthcare-server",
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
+      get: op("Health", "Check server health"),
     },
     "/api/auth/sign-up/email": {
-      post: {
-        tags: ["Auth"],
-        summary: "Register a new user (default role: PATIENT)",
+      post: op("Auth", "Register a new user (default role: PATIENT)", {
         requestBody: {
-          required: true,
-          content: {
-            "application/json": {
-              schema: {
-                type: "object",
-                required: ["name", "email", "password"],
-                properties: {
-                  name: { type: "string", example: "Test Patient" },
-                  email: {
-                    type: "string",
-                    format: "email",
-                    example: "patient@demo.health",
-                  },
-                  password: {
-                    type: "string",
-                    format: "password",
-                    example: "Demo@1234",
-                  },
-                },
-              },
-            },
+          type: "object",
+          required: ["name", "email", "password"],
+          properties: {
+            name: { type: "string", example: "Test Patient" },
+            email: { type: "string", format: "email", example: "patient@demo.health" },
+            password: { type: "string", format: "password", example: "Demo@1234" },
           },
         },
-        responses: {
-          "200": { description: "User registered successfully" },
-          "400": { description: "Validation error or email already exists" },
-        },
-      },
+      }),
     },
     "/api/auth/sign-in/email": {
-      post: {
-        tags: ["Auth"],
-        summary: "Sign in with email and password",
+      post: op("Auth", "Sign in with email and password (sets session cookie)", {
         requestBody: {
-          required: true,
-          content: {
-            "application/json": {
-              schema: {
-                type: "object",
-                required: ["email", "password"],
-                properties: {
-                  email: {
-                    type: "string",
-                    format: "email",
-                    example: "admin@demo.health",
-                  },
-                  password: {
-                    type: "string",
-                    format: "password",
-                    example: "Demo@1234",
-                  },
-                },
-              },
-            },
+          type: "object",
+          required: ["email", "password"],
+          properties: {
+            email: { type: "string", format: "email", example: "admin@demo.health" },
+            password: { type: "string", format: "password", example: "Demo@1234" },
           },
         },
         responses: {
           "200": { description: "Signed in, session cookie set" },
           "401": { description: "Invalid email or password" },
         },
-      },
+      }),
+    },
+    "/api/auth/token": {
+      post: op("Auth", "Issue JWT access + refresh tokens from Better Auth session cookie", {
+        responses: {
+          "200": { description: "JWT token pair with user role and branchId" },
+          "401": { description: "No active session" },
+        },
+      }),
+    },
+    "/api/auth/refresh": {
+      post: op("Auth", "Refresh JWT token pair", {
+        requestBody: {
+          type: "object",
+          required: ["refreshToken"],
+          properties: { refreshToken: { type: "string" } },
+        },
+        responses: {
+          "200": { description: "New JWT token pair" },
+          "401": { description: "Invalid or expired refresh token" },
+        },
+      }),
+    },
+    "/api/auth/me": {
+      get: op("Auth", "Get current user from Bearer access token", {
+        security: true,
+      }),
     },
     "/api/auth/get-session": {
-      get: {
-        tags: ["Auth"],
-        summary: "Get current session and user",
-        responses: {
-          "200": { description: "Current session, or null if not signed in" },
-        },
-      },
+      get: op("Auth", "Get current Better Auth session and user"),
     },
     "/api/auth/sign-out": {
-      post: {
-        tags: ["Auth"],
-        summary: "Sign out current session",
-        responses: {
-          "200": { description: "Signed out successfully" },
-        },
-      },
+      post: op("Auth", "Sign out current session"),
+    },
+    "/api/branches": {
+      get: op("Branches", "List all branches (public)"),
+    },
+    "/api/doctors": {
+      get: op("Doctors", "List doctors with specialization, fee and branch (public)"),
+    },
+    "/api/doctors/{id}/slots": {
+      get: op("Doctors", "Get available appointment slots for a date (public)", {
+        parameters: [
+          idParam,
+          {
+            name: "date",
+            in: "query",
+            required: true,
+            schema: { type: "string", example: "2026-12-29" },
+          },
+        ],
+      }),
+    },
+    "/api/doctors/{id}/schedule": {
+      patch: op(
+        "Doctors",
+        "Create/update doctor schedule (ADMIN, RECEPTIONIST, or the doctor). Setting isAvailable=false notifies affected confirmed patients.",
+        {
+          security: true,
+          parameters: [idParam],
+          requestBody: {
+            type: "object",
+            required: ["dayOfWeek", "startTime", "endTime"],
+            properties: {
+              dayOfWeek: {
+                type: "string",
+                enum: ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"],
+                example: "TUESDAY",
+              },
+              startTime: { type: "string", example: "10:00" },
+              endTime: { type: "string", example: "14:00" },
+              slotDurationMins: { type: "integer", example: 15 },
+              isAvailable: { type: "boolean", example: true },
+              branchId: { type: "string", format: "uuid" },
+            },
+          },
+        }
+      ),
+    },
+    "/api/patients/search": {
+      get: op("Patients", "Search patients by name, phone or Health ID (staff only)", {
+        security: true,
+        parameters: [
+          {
+            name: "q",
+            in: "query",
+            required: true,
+            schema: { type: "string", example: "karim" },
+          },
+        ],
+      }),
+    },
+    "/api/patients/{id}/history": {
+      get: op("Patients", "Patient history: appointments, lab orders, invoices", {
+        security: true,
+        parameters: [idParam],
+      }),
+    },
+    "/api/patients/{id}": {
+      patch: op(
+        "Patients",
+        "Update patient profile with optimistic locking (send current version; stale version returns 409)",
+        {
+          security: true,
+          parameters: [idParam],
+          requestBody: {
+            type: "object",
+            required: ["version"],
+            properties: {
+              version: { type: "integer", example: 1 },
+              fullName: { type: "string" },
+              phone: { type: "string", example: "+8801800000100" },
+              dateOfBirth: { type: "string", format: "date" },
+              gender: { type: "string", enum: ["MALE", "FEMALE", "OTHER"] },
+              bloodGroup: {
+                type: "string",
+                enum: ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"],
+              },
+            },
+          },
+          responses: {
+            "200": { description: "Patient updated, version incremented" },
+            "409": { description: "Record was updated by someone else, refresh first" },
+          },
+        }
+      ),
     },
   },
   components: {
     securitySchemes: {
-      bearerAuth: {
-        type: "http",
-        scheme: "bearer",
-        bearerFormat: "JWT",
-      },
+      bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" },
     },
   },
 };
