@@ -16,7 +16,8 @@ import appointmentRoutes from "./modules/appointments/appointment.routes.js";
 import queueRoutes from "./modules/queue/queue.routes.js";
 import notificationRoutes from "./modules/notifications/notification.routes.js";
 import labRoutes from "./modules/lab/lab.routes.js";
-
+import billingRoutes from "./modules/billing/billing.routes.js";
+import adminRoutes, { auditLogRouter } from "./modules/admin/admin.routes.js";
 
 
 const app = express();
@@ -46,6 +47,9 @@ app.use("/api/appointments", appointmentRoutes);
 app.use("/api/queue", queueRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/lab", labRoutes);
+app.use("/api/billing", billingRoutes);
+app.use("/api/admin", adminRoutes);
+app.use("/api/audit-logs", auditLogRouter);
 setupSwagger(app);
 app.use(notFoundHandler);
 app.use(errorHandler);

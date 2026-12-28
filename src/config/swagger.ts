@@ -61,6 +61,8 @@ const swaggerDocument = {
     { name: "Queue", description: "Live queue (Socket.io room doctor:{doctorId}:{date}, event queue:updated)" },
     { name: "Notifications", description: "My notifications" },
     { name: "Lab", description: "Diagnostic lab orders and report approval workflow" },
+    { name: "Billing", description: "Invoices and append-only transaction ledger" },
+{ name: "Admin", description: "Analytics and audit logs (admin only)" },
 ],
   paths: {
     "/health": {
@@ -381,6 +383,70 @@ const swaggerDocument = {
   post: op("Lab", "Approve report (PATHOLOGIST or DOCTOR only; patient/lab tech get 403). Notifies the patient.", {
     security: true,
     parameters: [idParam],
+  }),
+},
+"/api/billing/invoices": {
+  post: op("Billing", "Create an invoice (reception/admin)", {
+    security: true,
+    requestBody: {
+      type: "object",
+      required: ["patientId", "branchId", "totalAmount"],
+      properties: {
+        patientId: { type: "string", format: "uuid" },
+        branchId: { type: "string", format: "uuid" },
+        totalAmount: { type: "number", example: 1400 },
+      },
+    },
+    responses: { "201": { description: "Invoice created (UNPAID)" } },
+  }),
+  get: op("Billing", "List invoices with paid/discount/refund/due (patients see own)", {
+    security: true,
+    parameters: [
+      { name: "status", in: "query", schema: { type: "string", example: "PARTIAL" } },
+      { name: "branchId", in: "query", schema: { type: "string", format: "uuid" } },
+    ],
+  }),
+},
+"/api/billing/invoices/{id}": {
+  get: op("Billing", "Invoice detail with full transaction ledger", {
+    security: true,
+    parameters: [idParam],
+  }),
+},
+"/api/billing/invoices/{id}/transactions": {
+  post: op("Billing", "Record PAYMENT, DISCOUNT or REFUND (append-only ledger, partial payments supported, overpayment returns 400)", {
+    security: true,
+    parameters: [idParam],
+    requestBody: {
+      type: "object",
+      required: ["type", "amount", "paymentMethod"],
+      properties: {
+        type: { type: "string", enum: ["PAYMENT", "DISCOUNT", "REFUND"], example: "PAYMENT" },
+        amount: { type: "number", example: 500 },
+        paymentMethod: { type: "string", example: "CASH" },
+        notes: { type: "string", example: "Partial payment at reception" },
+      },
+    },
+  }),
+},
+"/api/billing/summary": {
+  get: op("Billing", "Branch-wise billing summary: billed, collected, discount, due", {
+    security: true,
+  }),
+},
+"/api/admin/analytics": {
+  get: op("Admin", "Admin dashboard analytics: patients, doctors, appointments, lab, queue, billing", {
+    security: true,
+  }),
+},
+"/api/audit-logs": {
+  get: op("Admin", "Append-only audit logs (admin only, read-only). Filter by entityType/action.", {
+    security: true,
+    parameters: [
+      { name: "entityType", in: "query", schema: { type: "string", example: "lab_reports" } },
+      { name: "action", in: "query", schema: { type: "string", example: "LAB_REPORT_APPROVED" } },
+      { name: "limit", in: "query", schema: { type: "integer", example: 50 } },
+    ],
   }),
 },
   },
