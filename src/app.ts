@@ -13,7 +13,8 @@ import branchRoutes from "./modules/branches/branch.routes.js";
 import doctorRoutes from "./modules/doctors/doctor.routes.js";
 import patientRoutes from "./modules/patients/patient.routes.js";
 import appointmentRoutes from "./modules/appointments/appointment.routes.js";
-
+import queueRoutes from "./modules/queue/queue.routes.js";
+import notificationRoutes from "./modules/notifications/notification.routes.js";
 const app = express();
 
 app.use(
@@ -38,6 +39,8 @@ app.use("/api/branches", branchRoutes);
 app.use("/api/doctors", doctorRoutes);
 app.use("/api/patients", patientRoutes);
 app.use("/api/appointments", appointmentRoutes);
+app.use("/api/queue", queueRoutes);
+app.use("/api/notifications", notificationRoutes);
 setupSwagger(app);
 app.use(notFoundHandler);
 app.use(errorHandler);

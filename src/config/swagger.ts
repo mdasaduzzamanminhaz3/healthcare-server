@@ -58,6 +58,8 @@ const swaggerDocument = {
     { name: "Doctors", description: "Doctors, slots and schedules" },
     { name: "Patients", description: "Unified patient profile across branches" },
     { name: "Appointments", description: "Booking with double-booking prevention" },
+    { name: "Queue", description: "Live queue (Socket.io room doctor:{doctorId}:{date}, event queue:updated)" },
+{ name: "Notifications", description: "My notifications" },
   ],
   paths: {
     "/health": {
@@ -267,6 +269,57 @@ const swaggerDocument = {
         parameters: [idParam],
       }),
     },
+    "/api/queue/check-in/{appointmentId}": {
+  post: op("Queue", "Reception check-in: confirmed appointment enters the live queue", {
+    security: true,
+    parameters: [
+      { name: "appointmentId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+    ],
+  }),
+},
+"/api/queue/{doctorId}/{date}": {
+  get: op("Queue", "Get live queue for a doctor and date (polling fallback for Socket.io)", {
+    security: true,
+    parameters: [
+      { name: "doctorId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+      { name: "date", in: "path", required: true, schema: { type: "string", example: "2027-01-05" } },
+    ],
+  }),
+},
+"/api/queue/{doctorId}/call-next": {
+  post: op("Queue", "Doctor calls the next patient (broadcasts queue:updated via Socket.io, notifies the patient)", {
+    security: true,
+    parameters: [
+      { name: "doctorId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+    ],
+    requestBody: {
+      type: "object",
+      properties: { date: { type: "string", example: "2027-01-05" } },
+    },
+  }),
+},
+"/api/queue/{id}/status": {
+  patch: op("Queue", "Update queue entry status (WAITING, CALLED, IN_CONSULTATION, SKIPPED, DONE)", {
+    security: true,
+    parameters: [idParam],
+    requestBody: {
+      type: "object",
+      required: ["status"],
+      properties: {
+        status: { type: "string", enum: ["WAITING", "CALLED", "IN_CONSULTATION", "SKIPPED", "DONE"] },
+      },
+    },
+  }),
+},
+"/api/notifications": {
+  get: op("Notifications", "My notifications with unread count", { security: true }),
+},
+"/api/notifications/{id}/read": {
+  patch: op("Notifications", "Mark a notification as read", {
+    security: true,
+    parameters: [idParam],
+  }),
+},
   },
   components: {
     securitySchemes: {
