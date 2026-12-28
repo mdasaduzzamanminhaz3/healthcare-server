@@ -1,0 +1,147 @@
+Project healthcare {
+  database_type: 'PostgreSQL'
+  Note: 'Healthcare & Diagnostic Center - multi-branch management platform'
+}
+
+Table branches {
+  id uuid [pk]
+  name varchar
+  code varchar [unique]
+  address varchar
+  phone varchar
+}
+
+Table users {
+  id uuid [pk]
+  email varchar [unique]
+  password varchar
+  full_name varchar
+  role varchar [note: 'PATIENT / DOCTOR / RECEPTIONIST / LAB_TECH / PATHOLOGIST / ADMIN']
+  branch_id uuid [ref: > branches.id]
+  is_active boolean
+  created_at timestamp
+}
+
+Table patients {
+  id uuid [pk]
+  user_id uuid [unique, ref: - users.id]
+  health_id varchar [unique, note: 'global Health ID, same across all branches']
+  full_name varchar
+  phone varchar
+  date_of_birth date
+  gender varchar
+  blood_group varchar
+  version int [note: 'optimistic locking']
+}
+
+Table doctors {
+  id uuid [pk]
+  user_id uuid [unique, ref: - users.id]
+  specialization varchar
+  consultation_fee decimal
+  primary_branch_id uuid [ref: > branches.id]
+}
+
+Table doctor_schedules {
+  id uuid [pk]
+  doctor_id uuid [ref: > doctors.id]
+  branch_id uuid [ref: > branches.id]
+  day_of_week int
+  start_time time
+  end_time time
+  slot_duration_minutes int
+  is_available boolean
+}
+
+Table appointments {
+  id uuid [pk]
+  patient_id uuid [ref: > patients.id]
+  doctor_id uuid [ref: > doctors.id]
+  branch_id uuid [ref: > branches.id]
+  appointment_date date
+  slot_time time
+  serial_number int
+  status varchar [note: 'CONFIRMED / CHECKED_IN / IN_PROGRESS / COMPLETED / CANCELLED']
+  idempotency_key varchar [unique]
+  version int
+
+  indexes {
+    (doctor_id, appointment_date, slot_time) [unique, note: 'partial: where status != CANCELLED - prevents double booking']
+  }
+}
+
+Table queue_entries {
+  id uuid [pk]
+  appointment_id uuid [unique, ref: - appointments.id]
+  doctor_id uuid [ref: > doctors.id]
+  branch_id uuid [ref: > branches.id]
+  queue_date date
+  serial_number int
+  status varchar [note: 'WAITING / CALLED / IN_CONSULTATION / SKIPPED / DONE']
+  called_at timestamp
+  completed_at timestamp
+}
+
+Table lab_orders {
+  id uuid [pk]
+  tracking_id varchar [unique]
+  patient_id uuid [ref: > patients.id]
+  doctor_id uuid [ref: > doctors.id]
+  branch_id uuid [ref: > branches.id]
+  test_name varchar
+  price decimal
+  status varchar [note: 'ORDERED > SAMPLE_COLLECTED > IN_LAB_PROCESSING > PENDING_APPROVAL > APPROVED > DELIVERED']
+}
+
+Table lab_reports {
+  id uuid [pk]
+  lab_order_id uuid [ref: > lab_orders.id]
+  version int [note: 'corrections create a new version, never edit in place']
+  result_data jsonb
+  summary_notes text
+  approved_by uuid [ref: > users.id]
+  approved_at timestamp
+  revision_reason varchar
+}
+
+Table invoices {
+  id uuid [pk]
+  patient_id uuid [ref: > patients.id]
+  branch_id uuid [ref: > branches.id]
+  total_amount decimal
+  status varchar [note: 'UNPAID / PARTIAL / PAID / REFUNDED - derived from transactions']
+  created_at timestamp
+}
+
+Table transactions {
+  id uuid [pk]
+  invoice_id uuid [ref: > invoices.id]
+  type varchar [note: 'PAYMENT / DISCOUNT / REFUND - append-only ledger']
+  amount decimal
+  payment_method varchar
+  recorded_by uuid [ref: > users.id]
+  notes varchar
+  created_at timestamp
+}
+
+Table notifications {
+  id uuid [pk]
+  user_id uuid [ref: > users.id]
+  title varchar
+  message text
+  type varchar
+  is_read boolean
+  created_at timestamp
+}
+
+Table audit_logs {
+  id uuid [pk]
+  user_id uuid [ref: > users.id]
+  action varchar
+  entity_type varchar
+  entity_id uuid
+  old_value jsonb
+  new_value jsonb
+  ip_address varchar
+  created_at timestamp
+}
