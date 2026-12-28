@@ -8,8 +8,8 @@ export interface JwtPayload {
   type: "access" | "refresh";
 }
 
-const ACCESS_SECRET = process.env.JWT_ACCESS_SECRET || "dev_access_secret";
-const REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || "dev_refresh_secret";
+const ACCESS_SECRET = process.env.JWT_ACCESS_SECRET!;
+const REFRESH_SECRET = process.env.JWT_REFRESH_SECRET!;
 
 export function signAccessToken(payload: Omit<JwtPayload, "type">): string {
   return jwt.sign({ ...payload, type: "access" }, ACCESS_SECRET, {
