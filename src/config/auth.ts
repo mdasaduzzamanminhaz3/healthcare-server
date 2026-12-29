@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth";
 import { Pool } from "pg";
 import dotenv from "dotenv";
+import { ensurePatientProfile } from "../modules/patients/patient-profile.js";
 
 dotenv.config();
 
@@ -34,6 +35,27 @@ export const auth = betterAuth({
         required: false,
         defaultValue: true,
         input: false,
+      },
+    },
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        // Every self-registered patient gets a Patient profile + Health
+        // ID right away. Never block sign-up if this fails: booking and
+        // /api/auth/me lazily create the profile as a fallback.
+        after: async (user) => {
+          try {
+            await ensurePatientProfile({
+              id: user.id,
+              name: user.name,
+              email: user.email,
+              role: (user.role as string | undefined) ?? "PATIENT",
+            });
+          } catch (err) {
+            console.error("Failed to create patient profile on sign-up:", err);
+          }
+        },
       },
     },
   },

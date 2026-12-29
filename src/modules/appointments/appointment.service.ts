@@ -8,6 +8,8 @@ import { AppointmentStatus, UserRole } from "../../entities/enums.js";
 import { AppError } from "../../utils/AppError.js";
 import { writeAuditLog } from "../audit/audit.service.js";
 import { Actor, BookAppointmentInput } from "../../types.js";
+import { ensurePatientProfile } from "../patients/patient-profile.js";
+import { isPastSlot, todayInDhaka } from "../../utils/dhaka-time.js";
 
 const DAY_NAMES = [
   "SUNDAY",
@@ -37,7 +39,10 @@ export async function bookAppointment(
   const patientRepo = AppDataSource.getRepository(Patient);
   let patient: Patient | null;
   if (actor.role === UserRole.PATIENT) {
-    patient = await patientRepo.findOne({ where: { userId: actor.sub } });
+    // Self-registered patients may not have a Patient profile yet
+    // (accounts created before the sign-up hook existed): create one
+    // with a Health ID instead of failing the booking.
+    patient = await ensurePatientProfile({ id: actor.sub, role: actor.role });
     if (!patient) {
       throw new AppError(404, "Patient profile not found for this account");
     }
@@ -53,16 +58,19 @@ export async function bookAppointment(
 
   const doctor = await AppDataSource.getRepository(Doctor).findOne({
     where: { id: input.doctorId },
+    relations: { user: true },
   });
-  if (!doctor) {
+  // A doctor record whose auth user has no name is a broken duplicate;
+  // it is hidden from the doctors list and cannot be booked either.
+  if (!doctor || !doctor.user?.name?.trim()) {
     throw new AppError(404, "Doctor not found");
   }
 
-  const todayDhaka = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Dhaka",
-  }).format(new Date());
-  if (input.appointmentDate < todayDhaka) {
+  if (input.appointmentDate < todayInDhaka()) {
     throw new AppError(400, "Appointment date cannot be in the past");
+  }
+  if (isPastSlot(input.appointmentDate, input.slotTime)) {
+    throw new AppError(400, "This slot time has already passed");
   }
 
   try {

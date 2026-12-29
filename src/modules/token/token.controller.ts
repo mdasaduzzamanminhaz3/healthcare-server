@@ -5,6 +5,7 @@ import { AppDataSource } from "../../config/data-source.js";
 import { AuthUser } from "../../entities/AuthUser.js";
 import { AuthRequest } from "../../middlewares/auth.js";
 import { BridgeUser } from "../../types.js";
+import { ensurePatientProfile } from "../patients/patient-profile.js";
 import { asyncHandler, ok } from "../../utils/http.js";
 import {
   signAccessToken,
@@ -81,5 +82,38 @@ export const refreshToken = asyncHandler(async (req, res) => {
 
 // GET /api/auth/me  (Bearer access token required)
 export async function me(req: AuthRequest, res: Response) {
-  return ok(res, { user: req.user });
+  const claims = req.user!;
+  try {
+    const user = await AppDataSource.getRepository(AuthUser).findOne({
+      where: { id: claims.sub },
+    });
+    if (!user) {
+      return ok(res, { user: { ...claims, id: claims.sub } });
+    }
+    // Heal self-registered patients who have no profile yet, and let
+    // the frontend show their Health ID.
+    const patient =
+      user.role === "PATIENT"
+        ? await ensurePatientProfile({
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            role: user.role,
+          }).catch(() => null)
+        : null;
+    return ok(res, {
+      user: {
+        ...claims,
+        id: user.id,
+        name: user.name ?? user.email,
+        email: user.email,
+        role: user.role,
+        branchId: user.branchId ?? null,
+        patientId: patient?.id ?? null,
+        healthId: patient?.healthId ?? null,
+      },
+    });
+  } catch {
+    return ok(res, { user: { ...claims, id: claims.sub } });
+  }
 }
