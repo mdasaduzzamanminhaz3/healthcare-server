@@ -91,6 +91,7 @@ export async function listAuditLogs(filters: {
 }) {
   const query = AppDataSource.getRepository(AuditLog)
     .createQueryBuilder("log")
+    .leftJoinAndSelect("log.user", "user")
     .orderBy("log.createdAt", "DESC")
     .take(Math.min(filters.limit || 50, 200));
 
@@ -103,5 +104,12 @@ export async function listAuditLogs(filters: {
     query.andWhere("log.action = :action", { action: filters.action });
   }
 
-  return query.getMany();
+  const logs = await query.getMany();
+  // Flatten the actor's name/email onto each row so the admin UI can
+  // show who did it instead of a bare userId.
+  return logs.map(({ user, ...log }) => ({
+    ...log,
+    userName: user?.name ?? null,
+    userEmail: user?.email ?? null,
+  }));
 }

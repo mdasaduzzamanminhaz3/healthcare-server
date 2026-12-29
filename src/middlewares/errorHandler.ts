@@ -17,7 +17,24 @@ export function errorHandler(
       .json({ success: false, message: err.message });
   }
 
+  // Body-parser failures (malformed JSON) are client errors, not 500s.
+  const bodyError = err as { type?: string; status?: number };
+  if (
+    err instanceof SyntaxError ||
+    bodyError?.type === "entity.parse.failed"
+  ) {
+    return res
+      .status(400)
+      .json({ success: false, message: "Malformed JSON in request body" });
+  }
+
   const pgError = err as { code?: string };
+  // 22P02: invalid input syntax (e.g. a non-UUID id in the URL).
+  if (pgError?.code === "22P02" || pgError?.code === "22007") {
+    return res
+      .status(400)
+      .json({ success: false, message: "Invalid id or date format" });
+  }
   if (pgError?.code === "23505") {
     return res
       .status(409)
