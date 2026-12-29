@@ -11,6 +11,7 @@ import {
 import { AppError } from "../../utils/AppError.js";
 import { writeAuditLog } from "../audit/audit.service.js";
 import { Actor, ScheduleInput } from "../../types.js";
+import { isPastSlot } from "../../utils/dhaka-time.js";
 
 const DAY_NAMES = [
   "SUNDAY",
@@ -40,24 +41,28 @@ export async function listDoctors() {
     order: { user: { name: "ASC" } },
   });
 
-  return doctors.map((doctor) => ({
-    id: doctor.id,
-    userId: doctor.userId,
-    fullName: doctor.user?.name ?? null,
-    email: doctor.user?.email ?? null,
-    specialization: doctor.specialization,
-    consultationFee: doctor.consultationFee,
-    primaryBranchId: doctor.primaryBranchId,
-    branchName: doctor.primaryBranch?.name ?? null,
-    branchCode: doctor.primaryBranch?.code ?? null,
-  }));
+  // Hide broken duplicate doctor records whose auth user has no name.
+  return doctors
+    .filter((doctor) => doctor.user?.name?.trim())
+    .map((doctor) => ({
+      id: doctor.id,
+      userId: doctor.userId,
+      fullName: doctor.user?.name ?? null,
+      email: doctor.user?.email ?? null,
+      specialization: doctor.specialization,
+      consultationFee: doctor.consultationFee,
+      primaryBranchId: doctor.primaryBranchId,
+      branchName: doctor.primaryBranch?.name ?? null,
+      branchCode: doctor.primaryBranch?.code ?? null,
+    }));
 }
 
 export async function getDoctorSlots(doctorId: string, date: string) {
   const doctor = await AppDataSource.getRepository(Doctor).findOne({
     where: { id: doctorId },
+    relations: { user: true },
   });
-  if (!doctor) {
+  if (!doctor || !doctor.user?.name?.trim()) {
     throw new AppError(404, "Doctor not found");
   }
 
@@ -88,7 +93,10 @@ export async function getDoctorSlots(doctorId: string, date: string) {
     t += schedule.slotDurationMins
   ) {
     const slotTime = minutesToTime(t);
-    slots.push({ slotTime, available: !bookedTimes.has(slotTime) });
+    slots.push({
+      slotTime,
+      available: !bookedTimes.has(slotTime) && !isPastSlot(date, slotTime),
+    });
   }
 
   return { doctorId: doctor.id, branchId: schedule.branchId, date, dayOfWeek, slots };
@@ -109,6 +117,16 @@ export async function updateDoctorSchedule(
 
   if (actor.role === UserRole.DOCTOR && doctor.userId !== actor.sub) {
     throw new AppError(403, "Doctors can only change their own schedule");
+  }
+
+  if (timeToMinutes(input.endTime) <= timeToMinutes(input.startTime)) {
+    throw new AppError(400, "endTime must be after startTime");
+  }
+  if (
+    !Number.isInteger(input.slotDurationMins) ||
+    input.slotDurationMins <= 0
+  ) {
+    throw new AppError(400, "slotDurationMins must be a positive number");
   }
 
   const branchId = input.branchId || doctor.primaryBranchId;

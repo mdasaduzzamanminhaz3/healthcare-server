@@ -27,6 +27,9 @@ const scheduleSchema = z.object({
   slotDurationMins: z.number().int().min(5).max(120).default(15),
   isAvailable: z.boolean().default(true),
   branchId: z.string().uuid().optional(),
+}).refine((data) => data.endTime > data.startTime, {
+  message: "endTime must be after startTime",
+  path: ["endTime"],
 });
 
 // GET /api/doctors  (public)
