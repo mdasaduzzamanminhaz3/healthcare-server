@@ -26,7 +26,12 @@ router.post(
 );
 
 // GET /api/appointments?date=YYYY-MM-DD&doctorId=&status=
-router.get("/", requireAuth, list);
+router.get(
+  "/",
+  requireAuth,
+  requireRoles(UserRole.PATIENT, UserRole.DOCTOR, UserRole.RECEPTIONIST, UserRole.ADMIN),
+  list
+);
 
 // PATCH /api/appointments/:id/cancel
 router.patch(

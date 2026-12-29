@@ -56,7 +56,7 @@ router.get("/orders", requireAuth, listOrders);
 router.patch(
   "/orders/:id/status",
   requireAuth,
-  requireRoles(UserRole.LAB_TECH, UserRole.PATHOLOGIST, UserRole.RECEPTIONIST),
+  requireRoles(UserRole.LAB_TECH, UserRole.PATHOLOGIST),
   validate(statusSchema),
   patchStatus
 );
@@ -79,6 +79,11 @@ router.post(
 );
 
 // GET /api/lab/orders/:id/report  (patients only after approval)
-router.get("/orders/:id/report", requireAuth, getReport);
+router.get(
+  "/orders/:id/report",
+  requireAuth,
+  requireRoles(UserRole.PATIENT, UserRole.DOCTOR, UserRole.LAB_TECH, UserRole.PATHOLOGIST, UserRole.ADMIN),
+  getReport
+);
 
 export default router;

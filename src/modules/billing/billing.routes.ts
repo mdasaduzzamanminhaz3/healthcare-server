@@ -35,7 +35,12 @@ router.post(
 );
 
 // GET /api/billing/invoices?status=&branchId=
-router.get("/invoices", requireAuth, list);
+router.get(
+  "/invoices",
+  requireAuth,
+  requireRoles(UserRole.PATIENT, UserRole.RECEPTIONIST, UserRole.ADMIN),
+  list
+);
 
 // GET /api/billing/summary  (branch-wise totals, admin/reception)
 router.get(
@@ -46,7 +51,12 @@ router.get(
 );
 
 // GET /api/billing/invoices/:id  (invoice + ledger transactions)
-router.get("/invoices/:id", requireAuth, getOne);
+router.get(
+  "/invoices/:id",
+  requireAuth,
+  requireRoles(UserRole.PATIENT, UserRole.RECEPTIONIST, UserRole.ADMIN),
+  getOne
+);
 
 // POST /api/billing/invoices/:id/transactions  (append-only ledger)
 router.post(

@@ -36,7 +36,12 @@ router.post(
 );
 
 // GET /api/queue/:doctorId/:date  (also the polling fallback for Socket.io)
-router.get("/:doctorId/:date", requireAuth, getDoctorQueue);
+router.get(
+  "/:doctorId/:date",
+  requireAuth,
+  requireRoles(UserRole.PATIENT, UserRole.DOCTOR, UserRole.RECEPTIONIST, UserRole.ADMIN),
+  getDoctorQueue
+);
 
 // POST /api/queue/:doctorId/call-next  (doctor)
 router.post(

@@ -35,7 +35,12 @@ export function initSocket(server: HttpServer) {
     socket.on(
       "queue:join",
       (payload: { doctorId?: string; date?: string }) => {
-        if (payload?.doctorId && payload?.date) {
+        const role = socket.data.user?.role;
+        if (
+          payload?.doctorId &&
+          payload?.date &&
+          ["PATIENT", "DOCTOR", "RECEPTIONIST", "ADMIN"].includes(role)
+        ) {
           socket.join(queueRoom(payload.doctorId, payload.date));
         }
       }
