@@ -57,7 +57,22 @@ export function initSocket(server: HttpServer) {
 export function emitQueueUpdated(
   doctorId: string,
   date: string,
-  payload: unknown
+  payload: unknown | ((user: { sub: string; role: string }) => unknown)
 ) {
-  io?.to(queueRoom(doctorId, date)).emit("queue:updated", payload);
+  if (!io) return;
+  const room = queueRoom(doctorId, date);
+  if (typeof payload !== "function") {
+    io.to(room).emit("queue:updated", payload);
+    return;
+  }
+  // Role-aware payload (queue privacy): build it per connected user.
+  void io
+    .in(room)
+    .fetchSockets()
+    .then((sockets) => {
+      for (const socket of sockets) {
+        socket.emit("queue:updated", payload(socket.data.user));
+      }
+    })
+    .catch((err) => console.error("Queue broadcast failed:", err));
 }

@@ -14,26 +14,36 @@ import { AppError } from "../../utils/AppError.js";
 import { writeAuditLog } from "../audit/audit.service.js";
 import { Actor } from "../../types.js";
 
-export async function getQueue(doctorId: string, date: string) {
-  // Relations do the joins (like Django select_related), no raw SQL.
-  const queueEntries = await AppDataSource.getRepository(QueueEntry).find({
-    where: { doctorId, queueDate: date },
-    relations: { appointment: { patient: true } },
-    order: { serialNumber: "ASC" },
-  });
+interface RawQueueEntry {
+  id: string;
+  appointmentId: string;
+  serialNumber: number;
+  status: QueueStatus;
+  calledAt: Date | null;
+  completedAt: Date | null;
+  slotTime: string | null;
+  appointmentStatus: AppointmentStatus | null;
+  patientName: string | null;
+  healthId: string | null;
+  patientUserId: string | null;
+}
 
-  const entries = queueEntries.map((entry) => ({
-    id: entry.id,
-    appointmentId: entry.appointmentId,
-    serialNumber: entry.serialNumber,
-    status: entry.status,
-    calledAt: entry.calledAt,
-    completedAt: entry.completedAt,
-    slotTime: entry.appointment?.slotTime ?? null,
-    appointmentStatus: entry.appointment?.status ?? null,
-    patientName: entry.appointment?.patient?.fullName ?? null,
-    healthId: entry.appointment?.patient?.healthId ?? null,
-  }));
+// Patients only see their own name/Health ID in the queue; everyone
+// else is anonymized. Staff and doctors see the full queue. The
+// response shape is identical either way.
+function presentQueue(
+  doctorId: string,
+  date: string,
+  rawEntries: RawQueueEntry[],
+  actor?: Actor | null
+) {
+  const entries = rawEntries.map(({ patientUserId, ...entry }) => {
+    const anonymize =
+      actor?.role === UserRole.PATIENT && patientUserId !== actor.sub;
+    return anonymize
+      ? { ...entry, patientName: "Patient", healthId: null }
+      : entry;
+  });
 
   const current = entries.find(
     (e) =>
@@ -52,15 +62,55 @@ export async function getQueue(doctorId: string, date: string) {
   };
 }
 
-async function broadcastQueue(doctorId: string, date: string) {
-  const summary = await getQueue(doctorId, date);
-  emitQueueUpdated(doctorId, date, {
-    currentSerial: summary.currentSerial,
-    waitingCount: summary.waitingCount,
-    nextPatients: summary.nextPatients,
-    entries: summary.entries,
+async function loadQueueEntries(
+  doctorId: string,
+  date: string
+): Promise<RawQueueEntry[]> {
+  // Relations do the joins (like Django select_related), no raw SQL.
+  const queueEntries = await AppDataSource.getRepository(QueueEntry).find({
+    where: { doctorId, queueDate: date },
+    relations: { appointment: { patient: true } },
+    order: { serialNumber: "ASC" },
   });
-  return summary;
+
+  return queueEntries.map((entry) => ({
+    id: entry.id,
+    appointmentId: entry.appointmentId,
+    serialNumber: entry.serialNumber,
+    status: entry.status,
+    calledAt: entry.calledAt,
+    completedAt: entry.completedAt,
+    slotTime: entry.appointment?.slotTime ?? null,
+    appointmentStatus: entry.appointment?.status ?? null,
+    patientName: entry.appointment?.patient?.fullName ?? null,
+    healthId: entry.appointment?.patient?.healthId ?? null,
+    patientUserId: entry.appointment?.patient?.userId ?? null,
+  }));
+}
+
+export async function getQueue(
+  doctorId: string,
+  date: string,
+  actor?: Actor | null
+) {
+  const rawEntries = await loadQueueEntries(doctorId, date);
+  return presentQueue(doctorId, date, rawEntries, actor);
+}
+
+async function broadcastQueue(doctorId: string, date: string) {
+  const rawEntries = await loadQueueEntries(doctorId, date);
+  // Each socket gets the view for its own role, so patients never
+  // receive other patients' names over Socket.io either.
+  emitQueueUpdated(doctorId, date, (user: Actor) => {
+    const summary = presentQueue(doctorId, date, rawEntries, user);
+    return {
+      currentSerial: summary.currentSerial,
+      waitingCount: summary.waitingCount,
+      nextPatients: summary.nextPatients,
+      entries: summary.entries,
+    };
+  });
+  return presentQueue(doctorId, date, rawEntries, null);
 }
 
 export async function checkInAppointment(

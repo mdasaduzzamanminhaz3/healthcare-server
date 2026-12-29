@@ -1,4 +1,5 @@
 import { asyncHandler, ok } from "../../utils/http.js";
+import { isUuid } from "../../utils/validation.js";
 import {
   checkInAppointment,
   getQueue,
@@ -22,8 +23,16 @@ export const checkIn = asyncHandler(async (req, res) => {
 });
 
 export const getDoctorQueue = asyncHandler(async (req, res) => {
+  if (!isUuid(String(req.params.doctorId))) {
+    return res
+      .status(400)
+      .json({ success: false, message: "Invalid doctor id" });
+  }
   const date = String(req.params.date || todayDhaka());
-  return ok(res, await getQueue(String(req.params.doctorId), date));
+  return ok(
+    res,
+    await getQueue(String(req.params.doctorId), date, req.user ?? null)
+  );
 });
 
 export const callNext = asyncHandler(async (req, res) => {
