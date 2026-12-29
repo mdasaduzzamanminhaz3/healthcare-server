@@ -38,7 +38,7 @@ router.get("/:id/history", requireAuth, history);
 router.patch(
   "/:id",
   requireAuth,
-  requireRoles(UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.PATIENT),
+  requireRoles(UserRole.RECEPTIONIST, UserRole.PATIENT),
   validate(updatePatientSchema),
   update
 );

@@ -31,7 +31,7 @@ const queueStatusSchema = z.object({
 router.post(
   "/check-in/:appointmentId",
   requireAuth,
-  requireRoles(UserRole.RECEPTIONIST, UserRole.ADMIN),
+  requireRoles(UserRole.RECEPTIONIST),
   checkIn
 );
 
@@ -42,7 +42,7 @@ router.get("/:doctorId/:date", requireAuth, getDoctorQueue);
 router.post(
   "/:doctorId/call-next",
   requireAuth,
-  requireRoles(UserRole.DOCTOR, UserRole.RECEPTIONIST, UserRole.ADMIN),
+  requireRoles(UserRole.DOCTOR, UserRole.RECEPTIONIST),
   validate(callNextSchema),
   callNext
 );
@@ -51,7 +51,7 @@ router.post(
 router.patch(
   "/:id/status",
   requireAuth,
-  requireRoles(UserRole.DOCTOR, UserRole.RECEPTIONIST, UserRole.ADMIN),
+  requireRoles(UserRole.DOCTOR, UserRole.RECEPTIONIST),
   validate(queueStatusSchema),
   patchStatus
 );

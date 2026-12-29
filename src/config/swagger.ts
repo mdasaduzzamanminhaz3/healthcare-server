@@ -225,7 +225,7 @@ const swaggerDocument = {
     "/api/appointments": {
       post: op(
         "Appointments",
-        "Book an appointment (PATIENT books for self; RECEPTIONIST/ADMIN pass patientId). Send Idempotency-Key header to prevent duplicate booking on retry. Same slot booked twice returns 409.",
+        "Book an appointment (PATIENT books for self; RECEPTIONIST passes patientId). Send Idempotency-Key header to prevent duplicate booking on retry. Same slot booked twice returns 409.",
         {
           security: true,
           parameters: [

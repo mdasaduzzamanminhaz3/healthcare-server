@@ -29,7 +29,7 @@ const addTransactionSchema = z.object({
 router.post(
   "/invoices",
   requireAuth,
-  requireRoles(UserRole.RECEPTIONIST, UserRole.ADMIN),
+  requireRoles(UserRole.RECEPTIONIST),
   validate(createInvoiceSchema),
   create
 );
@@ -52,7 +52,7 @@ router.get("/invoices/:id", requireAuth, getOne);
 router.post(
   "/invoices/:id/transactions",
   requireAuth,
-  requireRoles(UserRole.RECEPTIONIST, UserRole.ADMIN),
+  requireRoles(UserRole.RECEPTIONIST),
   validate(addTransactionSchema),
   addTxn
 );

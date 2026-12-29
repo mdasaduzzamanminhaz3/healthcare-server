@@ -44,12 +44,7 @@ const submitReportSchema = z.object({
 router.post(
   "/orders",
   requireAuth,
-  requireRoles(
-    UserRole.RECEPTIONIST,
-    UserRole.DOCTOR,
-    UserRole.LAB_TECH,
-    UserRole.ADMIN
-  ),
+  requireRoles(UserRole.RECEPTIONIST, UserRole.DOCTOR, UserRole.LAB_TECH),
   validate(createOrderSchema),
   createOrder
 );
@@ -61,12 +56,7 @@ router.get("/orders", requireAuth, listOrders);
 router.patch(
   "/orders/:id/status",
   requireAuth,
-  requireRoles(
-    UserRole.LAB_TECH,
-    UserRole.PATHOLOGIST,
-    UserRole.RECEPTIONIST,
-    UserRole.ADMIN
-  ),
+  requireRoles(UserRole.LAB_TECH, UserRole.PATHOLOGIST, UserRole.RECEPTIONIST),
   validate(statusSchema),
   patchStatus
 );
@@ -75,7 +65,7 @@ router.patch(
 router.post(
   "/orders/:id/report",
   requireAuth,
-  requireRoles(UserRole.LAB_TECH, UserRole.PATHOLOGIST, UserRole.ADMIN),
+  requireRoles(UserRole.LAB_TECH, UserRole.PATHOLOGIST),
   validate(submitReportSchema),
   submitReport
 );

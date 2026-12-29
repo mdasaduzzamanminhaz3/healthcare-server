@@ -20,7 +20,7 @@ const bookAppointmentSchema = z.object({
 router.post(
   "/",
   requireAuth,
-  requireRoles(UserRole.PATIENT, UserRole.RECEPTIONIST, UserRole.ADMIN),
+  requireRoles(UserRole.PATIENT, UserRole.RECEPTIONIST),
   validate(bookAppointmentSchema),
   book
 );
@@ -32,12 +32,7 @@ router.get("/", requireAuth, list);
 router.patch(
   "/:id/cancel",
   requireAuth,
-  requireRoles(
-    UserRole.PATIENT,
-    UserRole.RECEPTIONIST,
-    UserRole.DOCTOR,
-    UserRole.ADMIN
-  ),
+  requireRoles(UserRole.PATIENT, UserRole.RECEPTIONIST, UserRole.DOCTOR),
   cancel
 );
 
