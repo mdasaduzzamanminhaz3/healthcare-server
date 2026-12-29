@@ -11,6 +11,7 @@ export interface Actor {
 
 export interface BridgeUser {
   id: string;
+  name?: string;
   email: string;
   role: string | null;
   branchId: string | null;

@@ -22,7 +22,7 @@ function issueTokens(user: BridgeUser) {
   return {
     accessToken: signAccessToken(payload),
     refreshToken: signRefreshToken(payload),
-    user: payload,
+    user: { ...payload, id: user.id, name: user.name ?? user.email },
   };
 }
 
