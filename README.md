@@ -90,13 +90,20 @@ npm install
 cp .env.example .env   # then fill in your values
 ```
 
-Create the Better Auth tables, run migrations and seed demo data:
+Create all database tables (including the Better Auth tables) and seed
+demo data:
 
 ```bash
-npx @better-auth/cli migrate
 npm run migration:run
 npm run seed
 ```
+
+That is the whole database setup: the initial migration creates the Better
+Auth tables (`user`, `session`, `account`, `verification`) as well as every
+domain table, so no separate Better Auth CLI step is needed. It works the
+same against a local PostgreSQL and a cloud one (Supabase/Render/Neon):
+SSL is enabled automatically for cloud connection strings, and can be
+forced either way with `DATABASE_SSL=true` or `DATABASE_SSL=false`.
 
 ### Run
 

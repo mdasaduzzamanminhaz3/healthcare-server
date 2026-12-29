@@ -16,12 +16,13 @@ import { Transaction } from "../entities/Transaction.js";
 import { User } from "../entities/User.js";
 import { InitSchema1798483955952 } from "../migrations/1798483955952-InitSchema.js";
 import { AuthUser } from "../entities/AuthUser.js";
+import { databaseSsl } from "./database-ssl.js";
 dotenv.config();
 
 export const AppDataSource = new DataSource({
   type: "postgres",
   url: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
+  ssl: databaseSsl(process.env.DATABASE_URL),
   synchronize: false,
   // Explicit entity list (not a src/**/*.ts glob) so the compiled
   // production build in dist/ can load entities too.

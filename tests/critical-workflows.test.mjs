@@ -8,7 +8,7 @@ import { signAccessToken } from "../dist/modules/(auth)/jwt.js";
 // Integration tests against the seeded demo database.
 // Run `npm run seed` once before `npm test`.
 
-let adminToken;
+let receptionistToken;
 let patientToken;
 let labTechToken;
 let pathologistToken;
@@ -43,16 +43,16 @@ before(async () => {
     `SELECT "id", "email", "role", "branchId" FROM "user"
      WHERE "email" IN ($1, $2, $3, $4)`,
     [
-      "admin@demo.health",
+      "reception@demo.health",
       "patient@demo.health",
       "labtech@demo.health",
       "pathologist@demo.health",
     ]
   );
   const byEmail = Object.fromEntries(users.map((u) => [u.email, u]));
-  assert.ok(byEmail["admin@demo.health"], "seed demo users first: npm run seed");
+  assert.ok(byEmail["reception@demo.health"], "seed demo users first: npm run seed");
 
-  adminToken = tokenFor(byEmail["admin@demo.health"]);
+  receptionistToken = tokenFor(byEmail["reception@demo.health"]);
   patientToken = tokenFor(byEmail["patient@demo.health"]);
   labTechToken = tokenFor(byEmail["labtech@demo.health"]);
   pathologistToken = tokenFor(byEmail["pathologist@demo.health"]);
@@ -87,12 +87,12 @@ test("concurrent booking of the same slot: exactly one 201 and one 409", async (
   const [first, second] = await Promise.all([
     request(app)
       .post("/api/appointments")
-      .set("Authorization", `Bearer ${adminToken}`)
+      .set("Authorization", `Bearer ${receptionistToken}`)
       .set("Idempotency-Key", `test-concurrent-a-${Date.now()}`)
       .send(payload),
     request(app)
       .post("/api/appointments")
-      .set("Authorization", `Bearer ${adminToken}`)
+      .set("Authorization", `Bearer ${receptionistToken}`)
       .set("Idempotency-Key", `test-concurrent-b-${Date.now()}`)
       .send(payload),
   ]);
@@ -107,7 +107,7 @@ test("concurrent booking of the same slot: exactly one 201 and one 409", async (
 test("cancelling an appointment writes an audit log row", async () => {
   const res = await request(app)
     .patch(`/api/appointments/${bookedAppointmentId}/cancel`)
-    .set("Authorization", `Bearer ${adminToken}`)
+    .set("Authorization", `Bearer ${receptionistToken}`)
     .send({});
   assert.equal(res.status, 200);
   assert.equal(res.body.data.status, "CANCELLED");
@@ -123,7 +123,7 @@ test("cancelling an appointment writes an audit log row", async () => {
 test("lab order cannot jump ORDERED -> APPROVED (400)", async () => {
   const created = await request(app)
     .post("/api/lab/orders")
-    .set("Authorization", `Bearer ${adminToken}`)
+    .set("Authorization", `Bearer ${receptionistToken}`)
     .send({
       patientId,
       doctorId,
@@ -136,7 +136,7 @@ test("lab order cannot jump ORDERED -> APPROVED (400)", async () => {
 
   const jump = await request(app)
     .patch(`/api/lab/orders/${labOrderId}/status`)
-    .set("Authorization", `Bearer ${adminToken}`)
+    .set("Authorization", `Bearer ${labTechToken}`)
     .send({ status: "APPROVED" });
   assert.equal(jump.status, 400);
 });

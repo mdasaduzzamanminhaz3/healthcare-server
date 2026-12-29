@@ -2,13 +2,14 @@ import { betterAuth } from "better-auth";
 import { Pool } from "pg";
 import dotenv from "dotenv";
 import { ensurePatientProfile } from "../modules/patients/patient-profile.js";
+import { databaseSsl } from "./database-ssl.js";
 
 dotenv.config();
 
 export const auth = betterAuth({
   database: new Pool({
     connectionString: process.env.DATABASE_URL,
-    ssl: { rejectUnauthorized: false },
+    ssl: databaseSsl(process.env.DATABASE_URL) || undefined,
   }),
   secret: process.env.BETTER_AUTH_SECRET,
   baseURL: process.env.BETTER_AUTH_URL || "http://localhost:5000",
